@@ -156,8 +156,9 @@ Windows (`ci.yml`, job *Benchmarks run*), so the runner keeps working on all
 three. Hosted runners are shared VMs, so those timings are kept as build
 artifacts, never published.
 
-`.github/workflows/benchmark-validation.yml` runs after every successful
-Publish on `main` (and on demand). It runs
+`.github/workflows/benchmark-validation.yml` runs for every release, against the
+wheel just published to PyPI, and on demand. It reports problems rather than
+blocking the release: the same check already runs on every pull request. It runs
 `run.py --quick --suites validation --devices cpu --fail-on-violation` and fails
 if any measured runtime beats its roofline lower bound by more than the 10% noise tolerance.
 

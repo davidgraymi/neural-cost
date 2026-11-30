@@ -1,23 +1,37 @@
 name: Pages
 
+# The website documents the released package, so it deploys with each release:
+# publish.yml calls this workflow from the release tag once PyPI has the release.
+# Pull requests that touch docs/ only build it. To redeploy between releases (for
+# example to fix a docs inconsistency), run this workflow by hand from main
+# (Actions > Pages > Run workflow). Leave `ref` empty to deploy main as it is, or name
+# a tag such as v0.21.0 to redeploy a release's docs.
 on:
   pull_request:
     paths:
       - "docs/**"
       - ".github/workflows/pages.yml"
-  push:
-    branches: [main]
-    paths:
-      - "docs/**"
-      - ".github/workflows/pages.yml"
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref (the release tag) to build the site from.
+        type: string
+        required: true
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to build the site from (a tag such as v0.21.0). Empty deploys the branch you run this on.
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded PR builds, but never interrupt a deployment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -27,6 +41,20 @@ jobs:
         working-directory: docs
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0 # full history, to check the ref below
+      # The github-pages environment checks the branch this workflow runs on, not the
+      # ref it builds, so a deploy could otherwise publish an unreviewed branch. Only
+      # deploy commits already on main (release tags and merged docs fixes are).
+      - name: Check the ref is on main
+        if: github.event_name != 'pull_request'
+        env:
+          REF: ${{ inputs.ref || github.sha }}
+        run: |
+          git fetch --quiet origin main
+          git merge-base --is-ancestor HEAD FETCH_HEAD \
+            || { echo "::error::$REF is not on main; refusing to deploy it"; exit 1; }
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -39,7 +67,7 @@ jobs:
           path: docs/dist
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:

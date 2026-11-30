@@ -1,8 +1,10 @@
 # neural-cost website
 
 Astro site published to GitHub Pages at <https://davidmgray.com/neural-cost/> by
-`.github/workflows/pages.yml` on pushes to `main` that touch `docs/`. Pull
-requests build it without deploying.
+`.github/workflows/pages.yml`. It deploys with each release, from the release tag,
+once the package is on PyPI, so the site always matches the released version. Pull
+requests that touch `docs/` build it without deploying. To deploy a docs fix between
+releases, run the *Pages* workflow by hand from `main` (Actions > Pages > Run workflow).
 
 ```bash
 cd docs

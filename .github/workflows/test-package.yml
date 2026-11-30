@@ -1,0 +1,96 @@
+name: Test the built package
+
+# The other test jobs run src/ through an editable install, but users get the wheel.
+# This tests what is actually distributed: it installs the wheel into a clean venv
+# with src/ deleted (tests and benchmark scripts put src/ on sys.path, which would
+# shadow the installed package), runs the test suite against it, and smoke-tests the
+# CLI from the wheel and the sdist. Only core dependencies: the framework adapters are
+# covered by ci.yml's test matrix.
+#
+# Called by ci.yml on every PR and push to main (building the package itself), and
+# by publish.yml for each release, before the PyPI upload (passing the artifact it is
+# about to upload, so the exact files that ship are the ones tested).
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to test. Defaults to the commit that triggered the caller.
+        type: string
+        required: false
+        default: ''
+      dist-artifact:
+        description: Name of an uploaded artifact holding the sdist and wheel. Built from `ref` when empty.
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Oldest and newest supported Python.
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Download the built package
+        if: inputs.dist-artifact != ''
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.dist-artifact }}
+          path: dist/
+
+      - name: Build sdist and wheel
+        if: inputs.dist-artifact == ''
+        run: uv build
+
+      - name: Install the wheel (not the source tree)
+        run: |
+          rm -rf src
+          uv venv .venv
+          uv pip install --python .venv "$(ls dist/*.whl)[dev]"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Check the wheel is what gets imported
+        run: |
+          python - <<'EOF'
+          import tomllib, neural_cost
+          path = neural_cost.__file__
+          assert "site-packages" in path, f"imported from {path}, not the wheel"
+          with open("pyproject.toml", "rb") as f:
+              expected = tomllib.load(f)["project"]["version"]
+          assert neural_cost.__version__ == expected, (neural_cost.__version__, expected)
+          print("neural_cost", neural_cost.__version__, "from", path)
+          EOF
+
+      - name: Run tests
+        # test_format_script.py checks the repo's formatter against src/, which is
+        # deliberately gone here; it tests dev tooling, not the package.
+        run: python -m pytest tests/ -q -rs --ignore=tests/test_format_script.py
+
+      - name: CLI smoke test (wheel)
+        run: |
+          neural-cost --version
+          neural-cost --help
+          neural-cost-compare --help
+          neural-cost skill | head -n 5 | grep -q '^name: neural-cost'
+          neural-cost llm moe --json
+
+      - name: Install and smoke-test the sdist
+        run: |
+          uv venv .venv-sdist
+          uv pip install --python .venv-sdist dist/*.tar.gz
+          .venv-sdist/bin/neural-cost --version
+          .venv-sdist/bin/neural-cost skill | head -n 5 | grep -q '^name: neural-cost'
