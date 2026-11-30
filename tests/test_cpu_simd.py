@@ -74,3 +74,37 @@ def test_linux_cpu_peak_uses_simd_and_name(_apple, _nvidia, _cpu, probe):
     assert "AVX-512 64 FLOP/cycle/core" in detection.source
     half, _ = detect_hardware(benchmark_memory=False, device="cpu", precision="bf16")
     assert half.peak_flops == pytest.approx(2 * spec.peak_flops)
+
+
+def test_windows_feature_codes_map_to_simd_flags():
+    from neural_cost.hardware_detect import _simd_from_flags, _windows_cpu_flags
+
+    avx512 = _windows_cpu_flags(lambda code: code in {10, 39, 40, 41})
+    assert _simd_from_flags(avx512) == ("AVX-512", 64.0)
+    avx2 = _windows_cpu_flags(lambda code: code in {10, 39, 40})
+    assert _simd_from_flags(avx2) == ("AVX2+FMA", 32.0)
+    assert _simd_from_flags(_windows_cpu_flags(lambda code: code == 19)) == ("NEON", 16.0)
+    assert _windows_cpu_flags(lambda code: False) == set()
+
+
+def test_windows_cpu_info_and_clock_come_from_the_registry():
+    from neural_cost.hardware_detect import _probe_cpu_flops
+
+    with (
+        patch("builtins.open", side_effect=FileNotFoundError),
+        patch("neural_cost.hardware_detect.sys.platform", "win32"),
+        patch("neural_cost.hardware_detect.shutil.which", return_value=None),
+        patch(
+            "neural_cost.hardware_detect._windows_registry_cpu",
+            return_value=("AMD EPYC 9V74 80-Core Processor", 2.6e9),
+        ),
+        patch(
+            "neural_cost.hardware_detect._windows_cpu_flags",
+            return_value={"sse2", "avx", "avx2", "fma", "avx512f"},
+        ),
+        patch("neural_cost.hardware_detect._linux_max_clock_hz", return_value=None),
+    ):
+        info = _probe_cpu_info()
+        _, clock = _probe_cpu_flops()
+    assert info == CpuInfo("AMD EPYC 9V74 80-Core Processor", "AVX-512", 64.0)
+    assert clock == 2.6e9
