@@ -5,8 +5,16 @@ name: Publish
 # On every push to main, release-please reads the Conventional Commits since the last
 # release and opens (or updates) a "chore: release X.Y.Z" pull request. That PR bumps
 # the version in pyproject.toml, uv.lock and .release-please-manifest.json and adds the
-# new section to CHANGELOG.md. Merging it tags vX.Y.Z, creates the GitHub release, and
-# the jobs below build the package and publish it to PyPI.
+# new section to CHANGELOG.md. Merging it tags vX.Y.Z and creates the GitHub release.
+# The jobs below then run only for that release, in this order:
+#
+#   build ─┬─ test-dist ─┬─ publish ── docs
+#          └─ validate ──┘
+#
+# test-dist and validate both check the built wheel, not the source tree, and both
+# must pass before anything reaches PyPI. The docs site deploys only after PyPI has
+# the release, so the website never describes an unreleased version. To redeploy the
+# docs between releases, run the Pages workflow by hand (Actions > Pages > Run workflow).
 #
 # This file must stay named publish.yml: PyPI trusted publishing is bound to it and to
 # the "pypi" environment.
@@ -64,14 +72,88 @@ jobs:
         run: |
           ls dist/
           test -f "dist/neural_cost-${TAG#v}.tar.gz"
+          test -f "dist/neural_cost-${TAG#v}-py3-none-any.whl"
 
       - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
 
-  publish:
+  test-dist:
+    # Run the test suite against the installed wheel, with src/ deleted so nothing can
+    # import the source tree instead, on the oldest and newest supported Python. Only
+    # core dependencies: CI already covers the framework adapters on every commit, and
+    # the validate job below exercises torch and jax against this same wheel.
+    name: Test the built package (Python ${{ matrix.python-version }})
     needs: [release-please, build]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.14']
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install the wheel (not the source tree)
+        run: |
+          rm -rf src
+          uv venv .venv
+          uv pip install --python .venv "$(ls dist/*.whl)[dev]"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Check the installed package is the release
+        run: |
+          python - <<'EOF'
+          import os, neural_cost
+          path = neural_cost.__file__
+          assert "site-packages" in path, f"imported from {path}, not the wheel"
+          assert neural_cost.__version__ == os.environ["TAG"].removeprefix("v"), neural_cost.__version__
+          print("neural_cost", neural_cost.__version__, "from", path)
+          EOF
+          neural-cost --version
+
+      - name: Run tests
+        # test_format_script.py checks the repo's formatter against src/, which is
+        # deliberately gone here; it tests dev tooling, not the package.
+        run: python -m pytest tests/ -q -rs --ignore=tests/test_format_script.py
+
+      - name: CLI smoke test (wheel)
+        run: |
+          neural-cost --help
+          neural-cost-compare --help
+          neural-cost skill | head -n 5 | grep -q '^name: neural-cost'
+          neural-cost llm moe --json
+
+      - name: Install and smoke-test the sdist
+        run: |
+          uv venv .venv-sdist
+          uv pip install --python .venv-sdist dist/*.tar.gz
+          .venv-sdist/bin/neural-cost --version
+          .venv-sdist/bin/neural-cost skill | head -n 5 | grep -q '^name: neural-cost'
+
+  validate:
+    # Roofline lower-bound validation against the built wheel. Gates the PyPI upload.
+    needs: [release-please, build]
+    uses: ./.github/workflows/benchmark-validation.yml
+    with:
+      ref: ${{ needs.release-please.outputs.tag_name }}
+      dist-artifact: dist
+
+  publish:
+    needs: [release-please, build, test-dist, validate]
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -94,8 +176,13 @@ jobs:
           TAG: ${{ needs.release-please.outputs.tag_name }}
         run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
 
-  validate:
+  docs:
+    # Deploy the website from the release tag once PyPI has the release.
     needs: [release-please, publish]
-    uses: ./.github/workflows/benchmark-validation.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
     with:
       ref: ${{ needs.release-please.outputs.tag_name }}

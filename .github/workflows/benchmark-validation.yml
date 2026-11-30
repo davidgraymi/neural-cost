@@ -1,9 +1,12 @@
 name: Benchmark validation
 
-# After every release (called from publish.yml), check on a free hosted runner that
-# no measured runtime beats its roofline lower bound. Hosted runners are shared VMs:
-# the timings are too noisy to publish, so this job gates correctness only and keeps
-# its report as a build artifact.
+# Check on a free hosted runner that no measured runtime beats its roofline lower
+# bound. publish.yml calls this for every release, before the PyPI upload, passing
+# the built package so the check runs against exactly what will ship. Run by hand,
+# it builds the package from the chosen ref first. Either way it tests the installed
+# wheel, never the source tree. Hosted runners are shared VMs: the timings are too
+# noisy to publish, so this job gates correctness only and keeps its report as a
+# build artifact.
 on:
   workflow_call:
     inputs:
@@ -11,6 +14,11 @@ on:
         description: Git ref (the release tag) to validate.
         type: string
         required: true
+      dist-artifact:
+        description: Name of an uploaded artifact holding the built wheel. Built from `ref` when empty.
+        type: string
+        required: false
+        default: ''
   workflow_dispatch:
 
 permissions:
@@ -30,12 +38,30 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install dependencies
-        run: uv sync --extra dev --extra torch --extra jax
+      - name: Download the built package
+        if: inputs.dist-artifact != ''
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.dist-artifact }}
+          path: dist/
+
+      - name: Build the package
+        if: inputs.dist-artifact == ''
+        run: uv build --wheel
+
+      # The benchmark scripts put src/ on sys.path; delete it so they import the
+      # installed wheel instead.
+      - name: Install the wheel (not the source tree)
+        run: |
+          rm -rf src
+          uv venv .venv
+          uv pip install --python .venv "$(ls dist/*.whl)[dev,torch,jax]"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          python -c "import neural_cost as n; assert 'site-packages' in n.__file__, n.__file__; print(n.__version__, n.__file__)"
 
       - name: Validate lower bounds (CPU)
         run: >
-          uv run python benchmarks/run.py --quick
+          python benchmarks/run.py --quick
           --suites validation --frameworks torch jax --devices cpu
           --results-dir validation-results
           --fail-on-violation

@@ -43,9 +43,16 @@ lives in `pyproject.toml`. Never edit it, `CHANGELOG.md` or the tags by hand.
 2. On every push to `main`, release-please opens or updates a `chore: release X.Y.Z` PR. That
    PR bumps the version in `pyproject.toml`, `uv.lock` and `.release-please-manifest.json`,
    and adds the release notes to [`CHANGELOG.md`](https://github.com/davidgraymi/neural-cost/blob/main/CHANGELOG.md).
-3. Merging the release PR tags `vX.Y.Z`, creates the GitHub release, publishes the sdist and
-   wheel to PyPI and runs the benchmark lower-bound validation. Merge it when you want to ship.
-   Until then, further changes just accumulate in it.
+3. Merging the release PR tags `vX.Y.Z` and creates the GitHub release. The release is then
+   built once and the built wheel, not the source tree, is tested twice: the test suite on
+   Python 3.11 and 3.14, and the benchmark lower-bound validation with PyTorch and JAX. Only
+   if both pass are the sdist and wheel published to PyPI, and then the website is deployed
+   from the release tag. Merge the release PR when you want to ship. Until then, further
+   changes just accumulate in it.
+
+The website only changes with a release, so it always matches the version on PyPI. To fix
+the docs between releases, merge the fix and run the *Pages* workflow by hand from `main`
+(Actions > Pages > Run workflow).
 
 | Commit type | Version bump | In the changelog? |
 |---|---|---|
