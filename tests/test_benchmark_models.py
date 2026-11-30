@@ -135,51 +135,6 @@ def test_estimate_conv2d_channel_mismatch_raises():
         estimate_operation(op)
 
 
-def test_generate_report_dynamic_batch(tmp_path, monkeypatch):
-    pytest.importorskip("matplotlib")
-    import generate_report
-
-    monkeypatch.setattr(generate_report, "FIG_DIR", tmp_path)
-
-    hw = {
-        "name": "Apple M3",
-        "peak_flops": 3.6e12,
-        "memory_bandwidth": 100e9,
-        "ridge_point": 36.0,
-    }
-    records = [
-        {
-            "framework": "PyTorch",
-            "variant": "compiled",
-            "architecture": "ConvNeXt",
-            "batch": b,
-            "flops": 1000,
-            "param_bytes": 500,
-            "total_bytes": 1500,
-            "arith_intensity": 10.0,
-            "latency_median_ms": 5.0,
-            "latency_mean_ms": 5.0,
-            "latency_stddev_ms": 0.1,
-            "latency_cv_pct": 2.0,
-            "latency_p95_ms": 5.2,
-            "roofline_efficiency": 0.75,
-            "achieved_gflops": 200.0,
-            "achieved_gbw": 20.0,
-            "bottleneck": "compute",
-        }
-        for b in [1, 4, 16, 64]
-    ]
-
-    ref_b = generate_report.get_reference_batch(records)
-    assert ref_b in [1, 4, 16, 64]
-
-    p1 = generate_report.fig_efficiency_heatmap(hw, records, batch=ref_b)
-    assert p1.exists()
-
-    p2 = generate_report.fig_cv_heatmap(hw, records, batch=ref_b)
-    assert p2.exists()
-
-
 # ---------------------------------------------------------------------------
 # Cross-framework agreement (#86): every framework builds the same network.
 # ---------------------------------------------------------------------------

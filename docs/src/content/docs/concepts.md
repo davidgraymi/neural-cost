@@ -63,7 +63,7 @@ alongside `softmax`, `layernorm`, `batchnorm`, and `pooling`.  Recurrent layers
 (RNN, GRU, LSTM) are modelled as one input→hidden GEMM over all timesteps plus
 T sequential hidden→hidden GEMMs.  The published validation covers single-device
 eager PyTorch (CPU, MPS) and jitted JAX on one Apple M3; CUDA results come from
-running `benchmarks/validate.py` on such a machine, and the analytical
+running `python benchmarks/run.py --suites validation` on such a machine, and the analytical
 LLM-serving and distributed models (MoE, paged attention, continuous batching,
 3D parallelism) are not yet validated against measured systems.  Static training storage includes gradients
 and optimizer state but does not yet trace a full backward graph.  Activation

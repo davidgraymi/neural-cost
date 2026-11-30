@@ -35,8 +35,8 @@ jobs:
 
       - name: Validate lower bounds (CPU)
         run: >
-          uv run python benchmarks/validate.py --quick
-          --backends torch-cpu jax-cpu
+          uv run python benchmarks/run.py --quick
+          --suites validation --frameworks torch jax --devices cpu
           --results-dir validation-results
           --fail-on-violation
 

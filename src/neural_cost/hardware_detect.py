@@ -28,6 +28,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from typing import Any
 
@@ -461,13 +462,67 @@ def _sysctl_str(key: str) -> str | None:
     return out or None
 
 
+# Windows ``IsProcessorFeaturePresent`` codes (winnt.h) and the /proc/cpuinfo
+# flags each one implies.  Windows has no FMA code; every AVX2 CPU (Haswell,
+# Zen and later) also has FMA3, and assuming FMA can only raise the peak, which
+# keeps a roofline lower bound valid.
+_WINDOWS_CPU_FEATURES: tuple[tuple[int, tuple[str, ...]], ...] = (
+    (10, ("sse2",)),  # PF_XMMI64_INSTRUCTIONS_AVAILABLE
+    (39, ("avx",)),  # PF_AVX_INSTRUCTIONS_AVAILABLE
+    (40, ("avx2", "fma")),  # PF_AVX2_INSTRUCTIONS_AVAILABLE
+    (41, ("avx512f",)),  # PF_AVX512F_INSTRUCTIONS_AVAILABLE
+    (19, ("asimd",)),  # PF_ARM_NEON_INSTRUCTIONS_AVAILABLE
+)
+
+
+def _windows_registry_cpu() -> tuple[str | None, float | None]:
+    """(model name, clock in Hz) of CPU 0 from the Windows registry, or Nones."""
+    try:
+        import winreg
+    except ImportError:
+        return None, None
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+        ) as key:
+            name = str(winreg.QueryValueEx(key, "ProcessorNameString")[0]).strip() or None
+            try:
+                mhz = float(winreg.QueryValueEx(key, "~MHz")[0])
+            except (OSError, ValueError):
+                mhz = 0.0
+    except OSError:
+        return None, None
+    return name, mhz * 1e6 if mhz > 0 else None
+
+
+def _windows_cpu_flags(is_present: Any = None) -> set[str]:
+    """SIMD flags (in /proc/cpuinfo spelling) that Windows reports for this CPU."""
+    if is_present is None:
+        import ctypes
+
+        is_present = ctypes.windll.kernel32.IsProcessorFeaturePresent
+    flags: set[str] = set()
+    for code, implied in _WINDOWS_CPU_FEATURES:
+        if is_present(code):
+            flags.update(implied)
+    return flags
+
+
 def _probe_cpu_info() -> CpuInfo:
-    """Return the CPU's model name and SIMD width (Linux or Intel macOS)."""
+    """Return the CPU's model name and SIMD width (Linux, Windows or Intel macOS)."""
     try:
         with open("/proc/cpuinfo") as fh:
             return _parse_proc_cpuinfo(fh.read())
     except OSError:
         pass
+    if sys.platform == "win32":
+        name, _ = _windows_registry_cpu()
+        try:
+            flags = _windows_cpu_flags()
+        except (AttributeError, OSError):
+            flags = set()
+        label, flop = _simd_from_flags(flags)
+        return CpuInfo(name, label, flop)
     brand = _sysctl_str("machdep.cpu.brand_string")
     if brand is None:
         return CpuInfo(None, "scalar", _SCALAR_FLOP_PER_CYCLE)
@@ -482,7 +537,7 @@ def _probe_cpu_info() -> CpuInfo:
 
 
 def _probe_cpu_flops() -> tuple[int, float | None]:
-    """Return (logical_core_count, clock_hz_or_None) from sysctl / /proc/cpuinfo."""
+    """Return (logical_core_count, clock_hz_or_None) from sysctl, the registry or /proc."""
     import os
 
     cores = os.cpu_count() or 1
@@ -509,6 +564,8 @@ def _probe_cpu_flops() -> tuple[int, float | None]:
             except (subprocess.SubprocessError, OSError, ValueError):
                 continue
 
+    if clock_hz is None and sys.platform == "win32":
+        _, clock_hz = _windows_registry_cpu()  # the rated clock; Windows has no max
     if clock_hz is None:
         clock_hz = _linux_max_clock_hz()
 

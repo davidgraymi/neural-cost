@@ -3,7 +3,7 @@
 Covers:
 - NVIDIA datacenter chip specifications (_NVIDIA_CHIP_TABLE for A100, L40S, H100).
 - Datacenter hardware detection and precision scaling (TF32 and FP16 Tensor Cores).
-- GPU benchmark script (benchmarks/collect_gpu_data.py) CLI execution validation.
+- Benchmark runner (benchmarks/run.py) CLI: one command for CPU and every GPU.
 """
 
 from __future__ import annotations
@@ -76,29 +76,26 @@ class TestNVIDIADatacenterHardwareProfiles:
 
 
 class TestGPUBenchmarkScriptRunner:
-    """Validate GPU benchmark script execution (benchmarks/collect_gpu_data.py)."""
+    """The benchmark runner covers GPUs with the same command as the CPU (benchmarks/run.py)."""
 
-    def test_gpu_benchmark_script_exists(self):
-        """GPU benchmark script benchmarks/collect_gpu_data.py must exist."""
-        script_path = (
-            Path(__file__).resolve().parent.parent.parent / "benchmarks" / "collect_gpu_data.py"
-        )
-        assert script_path.exists(), f"Expected GPU benchmark script at {script_path} (Issue #25)"
+    def test_benchmark_runner_exists(self):
+        script_path = Path(__file__).resolve().parent.parent.parent / "benchmarks" / "run.py"
+        assert script_path.exists(), f"Expected the benchmark runner at {script_path}"
 
-    def test_gpu_benchmark_script_help_execution(self):
-        """GPU benchmark script must be executable via Python CLI (--help)."""
+    def test_benchmark_runner_help_execution(self):
+        """run.py runs from any directory and offers every device (--devices cuda, rocm, mps)."""
         import subprocess
         import sys
 
-        script_path = (
-            Path(__file__).resolve().parent.parent.parent / "benchmarks" / "collect_gpu_data.py"
-        )
+        script_path = Path(__file__).resolve().parent.parent.parent / "benchmarks" / "run.py"
         proc = subprocess.run(
             [sys.executable, str(script_path), "--help"],
             capture_output=True,
             text=True,
             check=False,
+            cwd=Path(script_path).anchor,
         )
-        assert proc.returncode == 0, f"collect_gpu_data.py --help failed: {proc.stderr}"
-        assert "--device" in proc.stdout, "--device argument expected in help output"
-        assert "cuda" in proc.stdout.lower(), "cuda device option expected in help output"
+        assert proc.returncode == 0, f"run.py --help failed: {proc.stderr}"
+        assert "--devices" in proc.stdout
+        for device in ("cpu", "cuda", "rocm", "mps"):
+            assert device in proc.stdout

@@ -79,6 +79,58 @@ jobs:
       - name: CLI smoke test
         run: uv run neural-cost llm moe --json
 
+  benchmark-smoke:
+    # One command runs every benchmark suite on any OS: prove it on all three.
+    # Tiny models and few repeats: this checks the harness, not the numbers.
+    name: Benchmarks run (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tags, so the recorded version is right
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: uv sync --extra dev --extra torch --extra jax
+
+      # torch.compile builds C++ kernels on the CPU; on Windows that needs MSVC's
+      # cl.exe on PATH, which the runner has installed but not activated.
+      - name: Put MSVC on PATH (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Run every suite
+        run: >
+          uv run python benchmarks/run.py --quick --scale micro --batches 1
+          --warmup 1 --repeats 3 --min-warmup-seconds 0
+          --results-dir bench-smoke --no-figures --fail-on-violation
+
+      - name: Check the results files
+        run: >
+          uv run python -c "import json, pathlib;
+          p = json.loads(pathlib.Path('bench-smoke/results.json').read_text(encoding='utf-8'));
+          assert p['run']['complete'] and p['results'], 'empty run';
+          ok = [r for r in p['results'] if r['status'] == 'ok'];
+          assert ok, 'nothing was measured';
+          print(len(ok), 'of', len(p['results']), 'cases measured')"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bench-smoke-${{ matrix.os }}
+          path: bench-smoke/
+          if-no-files-found: ignore
+
   pr-title:
     # PRs are squash-merged and the PR title becomes the commit on main, which
     # release-please reads to pick the next version and write the changelog.
