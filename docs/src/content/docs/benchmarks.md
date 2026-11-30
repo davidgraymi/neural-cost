@@ -84,9 +84,11 @@ benchmarks/results/<machine>/LATEST                  name of the newest run
 * **What software:** Python version, implementation and build; the version of
   every package that can move a number (torch, jax, jaxlib, the JAX GPU
   plugins, tensorflow, keras, numpy, ...); each framework's devices,
-  CUDA/cuDNN/HIP versions and compute capability; and the environment
-  variables frameworks read (`JAX_*`, `XLA_*`, `TF_*`, `PYTORCH_*`,
-  `CUDA_*`, thread counts).
+  CUDA/cuDNN/HIP versions and compute capability; and the framework settings
+  in the environment (`JAX_PLATFORMS`, `XLA_FLAGS`, `CUDA_VISIBLE_DEVICES`,
+  thread counts, ...). Only the exact names listed in
+  `run_info.RECORDED_ENVIRONMENT_VARIABLES` are recorded, so no secret in the
+  environment can end up in published results.
 * **What machine:** OS and kernel, CPU model, physical and logical cores, RAM,
   and each device's name, memory budget and roofline spec with its source.
 * **How:** the exact command line and every setting.

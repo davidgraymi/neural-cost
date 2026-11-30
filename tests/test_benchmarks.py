@@ -306,3 +306,15 @@ def test_a_case_the_suite_forgot_still_gets_a_row(monkeypatch, tmp_path):
     )
     (row,), _ = harness.run_group("models", "torch", "cpu", RunConfig(), _payload(), tmp_path)
     assert row["status"] == "error" and "no result" in row["reason"]
+
+
+def test_only_listed_environment_variables_are_recorded(monkeypatch):
+    from benchmarks import run_info
+
+    monkeypatch.setenv("XLA_FLAGS", "--xla_cpu_fast_math")
+    monkeypatch.setenv("TF_VAR_db_pass", "hunter2")
+    monkeypatch.setenv("CUDA_SOMETHING_URL", "https://user:pw@example.com")
+    recorded = run_info.environment_variables()
+    assert recorded["XLA_FLAGS"] == "--xla_cpu_fast_math"
+    assert set(recorded) <= set(run_info.RECORDED_ENVIRONMENT_VARIABLES)
+    assert "hunter2" not in str(recorded) and "pw@" not in str(recorded)

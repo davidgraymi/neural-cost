@@ -48,9 +48,31 @@ PACKAGE_DISTRIBUTIONS = (
     "matplotlib",
 )
 
-#: Environment variables that change how frameworks run.  Their values are recorded.
-_ENV_PREFIXES = ("JAX_", "XLA_", "TF_", "PYTORCH_", "TORCH_", "CUDA_", "HIP_", "ROCR_", "MPS_")
-_ENV_NAMES = (
+#: Environment variables that change how frameworks run.  Only these exact
+#: names are recorded (results are published, so no prefix matching: a prefix
+#: such as ``TF_`` also matches Terraform's ``TF_VAR_*`` secrets).
+RECORDED_ENVIRONMENT_VARIABLES = (
+    "JAX_PLATFORMS",
+    "JAX_ENABLE_X64",
+    "JAX_DEFAULT_MATMUL_PRECISION",
+    "XLA_FLAGS",
+    "XLA_PYTHON_CLIENT_PREALLOCATE",
+    "XLA_PYTHON_CLIENT_MEM_FRACTION",
+    "XLA_PYTHON_CLIENT_ALLOCATOR",
+    "TF_CPP_MIN_LOG_LEVEL",
+    "TF_FORCE_GPU_ALLOW_GROWTH",
+    "TF_XLA_FLAGS",
+    "TF_ENABLE_ONEDNN_OPTS",
+    "TF_GPU_ALLOCATOR",
+    "PYTORCH_CUDA_ALLOC_CONF",
+    "PYTORCH_MPS_HIGH_WATERMARK_RATIO",
+    "PYTORCH_MPS_LOW_WATERMARK_RATIO",
+    "PYTORCH_ENABLE_MPS_FALLBACK",
+    "TORCHINDUCTOR_MAX_AUTOTUNE",
+    "CUDA_VISIBLE_DEVICES",
+    "CUDA_LAUNCH_BLOCKING",
+    "HIP_VISIBLE_DEVICES",
+    "ROCR_VISIBLE_DEVICES",
     "OMP_NUM_THREADS",
     "MKL_NUM_THREADS",
     "OPENBLAS_NUM_THREADS",
@@ -59,7 +81,6 @@ _ENV_NAMES = (
     "PYTHONHASHSEED",
     "NEURAL_COST_COMMIT",
 )
-_SECRET = re.compile(r"TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL|AUTH", re.IGNORECASE)
 
 
 def _run(args: list[str], cwd: Path | None = None) -> str | None:
@@ -169,12 +190,8 @@ def python_info() -> dict[str, Any]:
 
 
 def environment_variables() -> dict[str, str]:
-    """Framework-relevant environment variables (never anything secret-looking)."""
-    return {
-        key: value
-        for key, value in sorted(os.environ.items())
-        if (key in _ENV_NAMES or key.startswith(_ENV_PREFIXES)) and not _SECRET.search(key)
-    }
+    """The framework settings in :data:`RECORDED_ENVIRONMENT_VARIABLES` that are set."""
+    return {key: os.environ[key] for key in RECORDED_ENVIRONMENT_VARIABLES if key in os.environ}
 
 
 # ---------------------------------------------------------------------------
