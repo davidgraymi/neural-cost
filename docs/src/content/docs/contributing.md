@@ -44,11 +44,11 @@ lives in `pyproject.toml`. Never edit it, `CHANGELOG.md` or the tags by hand.
    PR bumps the version in `pyproject.toml`, `uv.lock` and `.release-please-manifest.json`,
    and adds the release notes to [`CHANGELOG.md`](https://github.com/davidgraymi/neural-cost/blob/main/CHANGELOG.md).
 3. Merging the release PR tags `vX.Y.Z` and creates the GitHub release. The release is then
-   built once and the built wheel, not the source tree, is tested twice: the test suite on
-   Python 3.11 and 3.14, and the benchmark lower-bound validation with PyTorch and JAX. Only
-   if both pass are the sdist and wheel published to PyPI, and then the website is deployed
-   from the release tag. Merge the release PR when you want to ship. Until then, further
-   changes just accumulate in it.
+   built once and the test suite runs against the built wheel, not the source tree, on
+   Python 3.11 and 3.14. Only if it passes are the sdist and wheel published to PyPI. Then
+   the website is deployed from the release tag, and the benchmark lower-bound validation
+   runs against the published wheel as a report. Merge the release PR when you want to
+   ship. Until then, further changes just accumulate in it.
 
 The website only changes with a release, so it always matches the version on PyPI. To fix
 the docs between releases, merge the fix and run the *Pages* workflow by hand from `main`

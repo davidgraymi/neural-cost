@@ -8,12 +8,16 @@ name: Publish
 # new section to CHANGELOG.md. Merging it tags vX.Y.Z and creates the GitHub release.
 # The jobs below then run only for that release, in this order:
 #
-#   build ─┬─ test-dist ─┬─ publish ── docs
-#          └─ validate ──┘
+#   build ── test-dist ── publish ─┬─ docs
+#                                  └─ validate
 #
-# test-dist and validate both check the built wheel, not the source tree, and both
-# must pass before anything reaches PyPI. The docs site deploys only after PyPI has
-# the release, so the website never describes an unreleased version. To redeploy the
+# test-dist tests the built wheel, not the source tree, and must pass before anything
+# reaches PyPI: packaging mistakes are the one thing PR CI cannot catch. validate runs
+# the benchmark lower-bound check against the same wheel afterwards, as a report. It
+# does not gate the upload because CI already runs that check on every PR, and its
+# timings on shared runners are noisy enough to fail a good release. The docs site
+# deploys only after PyPI has the release, so the website never describes an
+# unreleased version. To redeploy the
 # docs between releases, run the Pages workflow by hand (Actions > Pages > Run workflow).
 #
 # This file must stay named publish.yml: PyPI trusted publishing is bound to it and to
@@ -83,7 +87,7 @@ jobs:
     # Run the test suite against the installed wheel, with src/ deleted so nothing can
     # import the source tree instead, on the oldest and newest supported Python. Only
     # core dependencies: CI already covers the framework adapters on every commit, and
-    # the validate job below exercises torch and jax against this same wheel.
+    # the validate job exercises torch and jax against this same wheel after publishing.
     name: Test the built package (Python ${{ matrix.python-version }})
     needs: [release-please, build]
     runs-on: ubuntu-latest
@@ -145,15 +149,15 @@ jobs:
           .venv-sdist/bin/neural-cost skill | head -n 5 | grep -q '^name: neural-cost'
 
   validate:
-    # Roofline lower-bound validation against the built wheel. Gates the PyPI upload.
-    needs: [release-please, build]
+    # Roofline lower-bound validation against the published wheel. A report, not a gate.
+    needs: [release-please, publish]
     uses: ./.github/workflows/benchmark-validation.yml
     with:
       ref: ${{ needs.release-please.outputs.tag_name }}
       dist-artifact: dist
 
   publish:
-    needs: [release-please, build, test-dist, validate]
+    needs: [release-please, build, test-dist]
     runs-on: ubuntu-latest
     environment:
       name: pypi

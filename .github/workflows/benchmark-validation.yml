@@ -1,11 +1,11 @@
 name: Benchmark validation
 
 # Check on a free hosted runner that no measured runtime beats its roofline lower
-# bound. publish.yml calls this for every release, before the PyPI upload, passing
-# the built package so the check runs against exactly what will ship. Run by hand,
+# bound. publish.yml calls this for every release, after the PyPI upload, passing
+# the built package so the check runs against exactly what shipped. Run by hand,
 # it builds the package from the chosen ref first. Either way it tests the installed
 # wheel, never the source tree. Hosted runners are shared VMs: the timings are too
-# noisy to publish, so this job gates correctness only and keeps its report as a
+# noisy to publish, so this job checks correctness only and keeps its report as a
 # build artifact.
 on:
   workflow_call:
