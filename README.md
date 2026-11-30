@@ -1319,21 +1319,30 @@ python scripts/format.py --check
 make check
 ```
 
-## Automated Semantic Versioning & Release Pipeline
+## Versioning & Releases
 
-`neural-cost` uses an automated semantic versioning and release pipeline in GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/publish.yml`) powered by [`paulhatch/semantic-version`](https://github.com/paulhatch/semantic-version) with path filtering and PyPI trusted publishing.
+Releases are automated with [release-please](https://github.com/googleapis/release-please)
+(`.github/workflows/publish.yml`) and published to PyPI with trusted publishing. The version
+lives in `pyproject.toml`. Never edit it, `CHANGELOG.md` or the tags by hand.
 
-Version upgrades are determined strictly by Conventional Commits that modify files in the distributed library (`src/`, `pyproject.toml`):
+1. PRs are squash-merged and **the PR title becomes the commit message**, so it must follow
+   [Conventional Commits](https://www.conventionalcommits.org/). The `Conventional PR title`
+   CI check enforces this.
+2. On every push to `main`, release-please opens or updates a `chore: release X.Y.Z` PR. That
+   PR bumps the version in `pyproject.toml`, `uv.lock` and `.release-please-manifest.json`,
+   and adds the release notes to [`CHANGELOG.md`](CHANGELOG.md).
+3. Merging the release PR tags `vX.Y.Z`, creates the GitHub release, publishes the sdist and
+   wheel to PyPI and runs the benchmark lower-bound validation. Merge it when you want to ship.
+   Until then, further changes just accumulate in it.
 
-| Change Kind | Commit Conventional Type | Affects Library (`src/`)? | Version Increment | Release Action |
-|---|---|---|---|---|
-| **Breaking change** | `feat!:`, `fix!:`, `BREAKING CHANGE:` | ✅ Yes | **Major** (`X.0.0`) | Create tag & publish PyPI release |
-| **New feature** | `feat:`, `feat(scope):` | ✅ Yes | **Minor** (`0.X.0`) | Create tag & publish PyPI release |
-| **Bug fix / performance** | `fix:`, `perf:`, `refactor:` | ✅ Yes | **Patch** (`0.0.X`) | Create tag & publish PyPI release |
-| **Non-library changes** | `docs:`, `chore:`, `ci:`, `test:`, benchmarks, workflows | ❌ No | **None** (unchanged) | No tag created; PyPI publish skipped |
-| **Doc updates to library** | `docs:`, `style:` (docstrings only) | ✅ Yes | **None** (unchanged) | No tag created; PyPI publish skipped |
+| Commit type | Version bump | In the changelog? |
+|---|---|---|
+| `feat!:`, `fix!:` or a `BREAKING CHANGE:` footer | Major (`X.0.0`) | Yes |
+| `feat:` | Minor (`0.X.0`) | Yes, under Features |
+| `fix:`, `perf:`, `revert:` | Patch (`0.0.X`) | Yes |
+| `docs:` | Patch, when it is the only change type | Yes, under Documentation |
+| `refactor:`, `style:`, `test:`, `build:`, `ci:`, `chore:` | None by themselves | No |
 
-- **In CI (PRs)**: The `semver-check` workflow job automatically analyzes commits and library paths in the PR and prints a summary indicating whether a version bump is required and what the new version will be.
-- **On Push to `main`**: The `publish` workflow triggers on changes to `src/**` or `pyproject.toml`. If a version increment is detected, it automatically creates and pushes the git tag, generates the GitHub Release, builds sdist & wheel, and publishes to PyPI.
-
+Commits that only touch `.github/`, `benchmarks/`, `docs/`, `examples/` or `tests/` are left out
+of releases entirely, because they don't change the published package.
 

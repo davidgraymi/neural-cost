@@ -79,37 +79,15 @@ jobs:
       - name: CLI smoke test
         run: uv run neural-cost llm moe --json
 
-  semver-check:
-    name: Semantic Version Check
+  pr-title:
+    # PRs are squash-merged and the PR title becomes the commit on main, which
+    # release-please reads to pick the next version and write the changelog.
+    name: Conventional PR title
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      pull-requests: read
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Detect Semantic Version Upgrade
-        id: semver
-        uses: paulhatch/semantic-version@v6.0.7
-        with:
-          tag_prefix: "v"
-          change_path: "src pyproject.toml"
-          search_commit_body: true
-
-      - name: Report SemVer Status
-        run: |
-          echo "### 🏷️ Semantic Version Pipeline Check" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
-          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| **Current Version** | \`${{ steps.semver.outputs.previous_version || '0.0.0' }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Next Version** | \`${{ steps.semver.outputs.version }}\` (\`${{ steps.semver.outputs.version_tag }}\`) |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Bump Type** | \`${{ steps.semver.outputs.version_type || 'none' }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Upgrade Needed?** | \`${{ steps.semver.outputs.changed == 'true' && '✅ Yes (library files changed)' || '❌ No (non-library changes only)' }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ steps.semver.outputs.changed }}" = "true" ]; then
-            echo "🚀 Merging this PR will trigger a **${{ steps.semver.outputs.version_type }}** release (\`${{ steps.semver.outputs.version_tag }}\`) to PyPI." >> $GITHUB_STEP_SUMMARY
-          else
-            echo "⏩ No library changes or version upgrade required. PyPI release will be skipped on merge." >> $GITHUB_STEP_SUMMARY
-          fi
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

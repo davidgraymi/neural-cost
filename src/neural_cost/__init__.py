@@ -1,15 +1,12 @@
 """Framework-neutral neural-network compute and memory cost analysis."""
 
-try:
-    from importlib.metadata import PackageNotFoundError
-    from importlib.metadata import version as _version
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _version
 
-    try:
-        __version__ = _version("neural-cost")
-    except PackageNotFoundError:
-        __version__ = "0.7.0.dev0"
-except ImportError:
-    __version__ = "0.7.0.dev0"
+try:
+    __version__ = _version("neural-cost")
+except PackageNotFoundError:  # imported from a source tree that was never installed
+    __version__ = "0.0.0+unknown"
 
 from .adapters import available_adapters, get_adapter
 from .analysis import (
