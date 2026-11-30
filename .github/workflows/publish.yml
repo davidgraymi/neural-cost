@@ -1,106 +1,77 @@
 name: Publish
 
+# Releases are managed by release-please (https://github.com/googleapis/release-please).
+#
+# On every push to main, release-please reads the Conventional Commits since the last
+# release and opens (or updates) a "chore: release X.Y.Z" pull request. That PR bumps
+# the version in pyproject.toml, uv.lock and .release-please-manifest.json and adds the
+# new section to CHANGELOG.md. Merging it tags vX.Y.Z, creates the GitHub release, and
+# the jobs below build the package and publish it to PyPI.
+#
+# This file must stay named publish.yml: PyPI trusted publishing is bound to it and to
+# the "pypi" environment.
 on:
   push:
     branches: [main]
-    tags:
-      - "v[0-9]+.[0-9]+.[0-9]*"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
-      - run: uv run --extra dev ruff check src/ tests/ scripts/
-
-  test:
-    runs-on: ${{ matrix.os }}
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-        python-version: ['3.11', '3.12', '3.14']
-        exclude:
-          - python-version: '3.14'
-            os: ubuntu-latest
-          - python-version: '3.14'
-            os: macos-latest
-        include:
-          - os: ubuntu-latest
-            python-version: '3.14'
-            skip_tensorflow: 'true'
-          - os: macos-latest
-            python-version: '3.14'
-            skip_tensorflow: 'true'
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: astral-sh/setup-uv@v10.4.0
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install dependencies (with TensorFlow)
-        if: matrix.skip_tensorflow != 'true'
-        run: uv sync --extra dev --extra torch --extra jax --extra tensorflow
-
-      - name: Install dependencies (without TensorFlow)
-        if: matrix.skip_tensorflow == 'true'
-        run: uv sync --extra dev --extra torch --extra jax
-
-      - name: Run tests
-        run: uv run --extra dev python -m pytest tests/ -v
-
-  roll-version:
-    needs: [lint, test]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+  release-please:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
+      pull-requests: write
     outputs:
-      rolled: ${{ steps.roll.outputs.rolled }}
-      version: ${{ steps.roll.outputs.next_version }}
-      tag: ${{ steps.roll.outputs.next_tag }}
-      bump_type: ${{ steps.roll.outputs.bump_type }}
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          # A token other than GITHUB_TOKEN lets CI run on the release PR (GitHub does
+          # not start workflows for events created by GITHUB_TOKEN). Falls back to
+          # GITHUB_TOKEN, which needs "Allow GitHub Actions to create and approve pull
+          # requests" enabled in the repository's Actions settings.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-
-      - name: Configure Git identity
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          ref: ${{ needs.release-please.outputs.tag_name }}
 
       - uses: astral-sh/setup-uv@v10.4.0
 
-      - name: Roll version if changes exist
-        id: roll
-        run: |
-          python3 scripts/roll_version.py --tag --push
+      - name: Build sdist and wheel
+        run: uv build
 
-      - name: Create GitHub Release
-        if: steps.roll.outputs.rolled == 'true'
+      - name: Check the built version matches the tag
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
-          gh release create "${{ steps.roll.outputs.next_tag }}" \
-            --title "Release ${{ steps.roll.outputs.next_tag }}" \
-            --generate-notes
+          ls dist/
+          test -f "dist/neural_cost-${TAG#v}.tar.gz"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
 
   publish:
-    needs: [lint, test, roll-version]
-    if: |
-      always() &&
-      (needs.lint.result == 'success') &&
-      (needs.test.result == 'success') &&
-      (needs.roll-version.outputs.rolled == 'true' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    needs: [release-please, build]
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -108,36 +79,23 @@ jobs:
     permissions:
       contents: write
       id-token: write
-
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
         with:
-          fetch-depth: 0
-
-      - name: Ensure release tag is set locally
-        run: |
-          git fetch --tags --force
-          TAG="${{ needs.roll-version.outputs.tag }}"
-          if [ -n "$TAG" ]; then
-            git tag -a "$TAG" -m "Release $TAG" --force || true
-          fi
-
-      - uses: astral-sh/setup-uv@v10.4.0
-
-      - name: Build sdist and wheel
-        run: uv build
+          name: dist
+          path: dist/
 
       - name: Publish package to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
-      - name: Upload artifacts to GitHub Release
+      - name: Upload artifacts to the GitHub release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${{ needs.roll-version.outputs.tag }}"
-          if [ -z "$TAG" ] && [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
-          fi
-          if [ -n "$TAG" ]; then
-            gh release upload "$TAG" dist/* --clobber || true
-          fi
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  validate:
+    needs: [release-please, publish]
+    uses: ./.github/workflows/benchmark-validation.yml
+    with:
+      ref: ${{ needs.release-please.outputs.tag_name }}

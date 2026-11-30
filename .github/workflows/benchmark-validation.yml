@@ -1,14 +1,16 @@
 name: Benchmark validation
 
-# After every successful Publish run on main (each version bump), check on a
-# free hosted runner that no measured runtime beats its roofline lower bound.
-# Hosted runners are shared VMs: the timings are too noisy to publish, so this
-# job gates correctness only and keeps its report as a build artifact.
+# After every release (called from publish.yml), check on a free hosted runner that
+# no measured runtime beats its roofline lower bound. Hosted runners are shared VMs:
+# the timings are too noisy to publish, so this job gates correctness only and keeps
+# its report as a build artifact.
 on:
-  workflow_run:
-    workflows: [Publish]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref (the release tag) to validate.
+        type: string
+        required: true
   workflow_dispatch:
 
 permissions:
@@ -16,14 +18,13 @@ permissions:
 
 jobs:
   validate:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 0 # tags, so the recorded version matches the release
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0 # tags, so the recorded `git describe` names the release
 
       - uses: astral-sh/setup-uv@v10.4.0
         with:
@@ -43,6 +44,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: validation-${{ github.event.workflow_run.head_sha || github.sha }}
+          name: validation-${{ inputs.ref || github.sha }}
           path: validation-results/
           if-no-files-found: ignore

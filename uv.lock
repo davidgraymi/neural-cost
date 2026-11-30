@@ -1468,6 +1468,7 @@ wheels = [
 
 [[package]]
 name = "neural-cost"
+version = "0.20.0"
 source = { editable = "." }
 
 [package.optional-dependencies]

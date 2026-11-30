@@ -1,10 +1,10 @@
 [build-system]
-requires = ["hatchling>=1.21", "hatch-vcs"]
+requires = ["hatchling>=1.21"]
 build-backend = "hatchling.build"
 
 [project]
 name = "neural-cost"
-dynamic = ["version"]
+version = "0.20.0"
 description = "Theoretical and measured memory/compute analysis for neural networks."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -79,13 +79,8 @@ Homepage = "https://github.com/davidgraymi/neural-cost"
 Documentation = "https://github.com/davidgraymi/neural-cost#readme"
 Repository = "https://github.com/davidgraymi/neural-cost"
 Issues = "https://github.com/davidgraymi/neural-cost/issues"
-Changelog = "https://github.com/davidgraymi/neural-cost/releases"
+Changelog = "https://github.com/davidgraymi/neural-cost/blob/main/CHANGELOG.md"
 "PyPI" = "https://pypi.org/project/neural-cost/"
-
-[tool.hatch.version]
-source = "vcs"
-tag-pattern = "v(?P<version>.*)"
-fallback-version = "0.0.0"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/neural_cost"]

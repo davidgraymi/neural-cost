@@ -34,5 +34,7 @@ workload it covers.
   and the matching page in `docs/src/content/docs/` (the Astro website; see `docs/README.md`).
   `tests/test_skill.py` executes the skill's Python examples and checks its CLI
   commands exist, so a stale skill fails CI.
-- Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`). They
-  drive the semantic-version release pipeline.
+- Commit messages and PR titles follow Conventional Commits (`feat:`, `fix:`, `docs:`).
+  PRs are squash-merged, so the PR title is what release-please reads to choose the
+  next version and write `CHANGELOG.md`. Never bump the version in `pyproject.toml`,
+  edit `CHANGELOG.md` or push tags by hand: merging release-please's release PR does that.
