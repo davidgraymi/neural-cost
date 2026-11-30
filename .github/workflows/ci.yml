@@ -79,6 +79,64 @@ jobs:
       - name: CLI smoke test
         run: uv run neural-cost llm moe --json
 
+  test-package:
+    # The other jobs test src/ through an editable install; users get the wheel.
+    # Build the sdist and wheel exactly as a release does, install the wheel with
+    # src/ deleted (tests and benchmarks put src/ on sys.path, which would shadow
+    # it), and test that, so packaging mistakes fail the PR that makes them.
+    name: Test the built package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: '3.12'
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Install the wheel (not the source tree)
+        run: |
+          rm -rf src
+          uv venv .venv
+          uv pip install --python .venv "$(ls dist/*.whl)[dev]"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Check the wheel is what gets imported
+        run: |
+          python - <<'EOF'
+          import tomllib, neural_cost
+          path = neural_cost.__file__
+          assert "site-packages" in path, f"imported from {path}, not the wheel"
+          with open("pyproject.toml", "rb") as f:
+              expected = tomllib.load(f)["project"]["version"]
+          assert neural_cost.__version__ == expected, (neural_cost.__version__, expected)
+          print("neural_cost", neural_cost.__version__, "from", path)
+          EOF
+
+      - name: Run tests
+        # test_format_script.py checks the repo's formatter against src/, which is
+        # deliberately gone here; it tests dev tooling, not the package.
+        run: python -m pytest tests/ -q -rs --ignore=tests/test_format_script.py
+
+      - name: CLI smoke test (wheel)
+        run: |
+          neural-cost --version
+          neural-cost --help
+          neural-cost-compare --help
+          neural-cost skill | head -n 5 | grep -q '^name: neural-cost'
+          neural-cost llm moe --json
+
+      - name: Install and smoke-test the sdist
+        run: |
+          uv venv .venv-sdist
+          uv pip install --python .venv-sdist dist/*.tar.gz
+          .venv-sdist/bin/neural-cost --version
+          .venv-sdist/bin/neural-cost skill | head -n 5 | grep -q '^name: neural-cost'
+
   benchmark-smoke:
     # One command runs every benchmark suite on any OS: prove it on all three.
     # Tiny models and few repeats: this checks the harness, not the numbers.
