@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The file is maintained 
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/); do not edit it by hand.
 
+## [0.21.0](https://github.com/davidgraymi/neural-cost/compare/v0.20.0...v0.21.0) (2026-11-30)
+
+
+### Features
+
+* **benchmarks:** run every benchmark through one harness and one command ([#106](https://github.com/davidgraymi/neural-cost/issues/106)) ([a1d38a2](https://github.com/davidgraymi/neural-cost/commit/a1d38a25451ad7d5f6271baccd7f8c7dd3be8497))
+
+
+### Documentation
+
+* anchor the changelog intro above release entries ([853e7c1](https://github.com/davidgraymi/neural-cost/commit/853e7c1a424c7119c30875b61f8aa5a14e4ce10f))
+
 ## [0.20.0](https://github.com/davidgraymi/neural-cost/releases/tag/v0.20.0) and earlier
 
 These releases predate this changelog; their notes are on the
