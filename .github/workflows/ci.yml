@@ -102,6 +102,12 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra dev --extra torch --extra jax
 
+      # torch.compile builds C++ kernels on the CPU; on Windows that needs MSVC's
+      # cl.exe on PATH, which the runner has installed but not activated.
+      - name: Put MSVC on PATH (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Run every suite
         run: >
           uv run python benchmarks/run.py --quick --scale micro --batches 1
