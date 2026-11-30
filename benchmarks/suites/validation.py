@@ -19,6 +19,7 @@ from typing import Any
 
 from benchmarks.harness import (
     OK,
+    VIOLATION_TOLERANCE,
     Case,
     Result,
     Summary,
@@ -147,7 +148,9 @@ def run(ctx: Context, cases: list[Case]) -> Iterator[Result | Summary]:
             "replay_ms": _ms(scored.replay_seconds),
             "replay_error": scored.replay_error,
         }
-        if result.status == OK and scored.measured_seconds < per_op_bound:
+        if result.status == OK and scored.measured_seconds < per_op_bound * (
+            1 - VIOLATION_TOLERANCE
+        ):
             result.bound_violation = True
         yield result
 

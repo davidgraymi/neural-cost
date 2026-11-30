@@ -159,7 +159,7 @@ artifacts, never published.
 `.github/workflows/benchmark-validation.yml` runs after every successful
 Publish on `main` (and on demand). It runs
 `run.py --quick --suites validation --devices cpu --fail-on-violation` and fails
-if any measured runtime beats its roofline lower bound.
+if any measured runtime beats its roofline lower bound by more than the 10% noise tolerance.
 
 ## JAX on Apple Silicon (MPS / Metal)
 

@@ -474,8 +474,9 @@ latency statistics over `repeats` timed samples (each sample is
 (`batch` items, prompt tokens for `prefill`), the static cost neural-cost
 traced (`flops`, `bytes`), and the roofline score against the device spec above:
 `bound_ms` is the time the device could not beat, `roofline_efficiency` is
-bound ÷ measured. `bound_violation` marks a measurement faster than a lower
-bound, which would falsify the model. Suite-specific values are in `extra`."""
+bound ÷ measured. `bound_violation` marks a measurement more than 10% faster
+than its lowest valid bound (cache-aware when the working set fits in cache),
+which would falsify the model. Suite-specific values are in `extra`."""
 
 
 def render(

@@ -68,6 +68,13 @@ VARIANTS: tuple[str, ...] = ("eager", "compiled")
 OK, SKIPPED, UNSUPPORTED, ERROR = "ok", "skipped", "unsupported", "error"
 STATUSES = (OK, SKIPPED, UNSUPPORTED, ERROR)
 
+#: A row is a bound violation only when it is this much faster than its lower
+#: bound.  CPUs without a spec table use a NumPy STREAM triad as their bandwidth:
+#: a noisy achieved rate on shared machines, not a datasheet peak, which tuned
+#: kernels can pass by a few percent.  Real model errors are far larger (the LLM
+#: bugs this check found were 2-400x off).
+VIOLATION_TOLERANCE = 0.10
+
 #: Peak allocator memory is about three times neural-cost's estimated
 #: footprint (ConvNeXt B=32 holds 6.2 GiB on MPS for a 2.1 GiB estimate).
 ALLOCATOR_OVERHEAD = 3.0
@@ -450,7 +457,7 @@ def result_from_measurement(
             gap.lower_bound_seconds,
             gap.cache_bound_seconds if gap.cache_bound_seconds is not None else float("inf"),
         )
-        result.bound_violation = measurement.median_seconds < floor
+        result.bound_violation = measurement.median_seconds < floor * (1 - VIOLATION_TOLERANCE)
         if gap.cache_bound_seconds is not None:
             result.extra["cache_bound_ms"] = gap.cache_bound_seconds * 1e3
         if gap.fused_lower_bound_seconds is not None:
@@ -512,7 +519,61 @@ def cpu_caches() -> tuple[Any, ...]:
                 size = max(size, value)
             except (OSError, ValueError):
                 continue
+    elif sys.platform == "win32":
+        try:
+            size = max(windows_cache_sizes(), default=0)
+        except (OSError, ValueError, AttributeError):  # no cache info: DRAM bound only
+            size = 0
     return (CacheSpec("CPU cache", float("inf"), size),) if size > 0 else ()
+
+
+def windows_cache_sizes(entries: Any = None) -> list[int]:
+    """Size in bytes of every CPU cache Windows reports (``GetLogicalProcessorInformation``).
+
+    ``entries`` (for tests) replaces the system call: ``(relationship, size)`` pairs.
+    """
+    relation_cache = 2  # LOGICAL_PROCESSOR_RELATIONSHIP.RelationCache
+    if entries is None:
+        entries = _windows_processor_information()
+    return [size for relationship, size in entries if relationship == relation_cache and size > 0]
+
+
+def _windows_processor_information() -> list[tuple[int, int]]:
+    import ctypes
+    from ctypes import wintypes
+
+    class CacheDescriptor(ctypes.Structure):
+        _fields_ = [
+            ("Level", ctypes.c_ubyte),
+            ("Associativity", ctypes.c_ubyte),
+            ("LineSize", wintypes.WORD),
+            ("Size", wintypes.DWORD),
+            ("Type", ctypes.c_int),
+        ]
+
+    class Union(ctypes.Union):
+        _fields_ = [("Cache", CacheDescriptor), ("Reserved", ctypes.c_ulonglong * 2)]
+
+    class Info(ctypes.Structure):
+        _fields_ = [
+            ("ProcessorMask", ctypes.c_size_t),
+            ("Relationship", ctypes.c_int),
+            ("u", Union),
+        ]
+
+    try:
+        get_info = ctypes.windll.kernel32.GetLogicalProcessorInformation
+    except AttributeError:
+        return []
+    length = wintypes.DWORD(0)
+    get_info(None, ctypes.byref(length))  # fails, but reports the buffer size
+    count = length.value // ctypes.sizeof(Info)
+    if count == 0:
+        return []
+    buffer = (Info * count)()
+    if not get_info(buffer, ctypes.byref(length)):
+        return []
+    return [(info.Relationship, info.u.Cache.Size) for info in buffer]
 
 
 def spec_to_dict(spec: Any, source: str) -> dict[str, Any]:

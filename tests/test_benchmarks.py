@@ -318,3 +318,27 @@ def test_only_listed_environment_variables_are_recorded(monkeypatch):
     assert recorded["XLA_FLAGS"] == "--xla_cpu_fast_math"
     assert set(recorded) <= set(run_info.RECORDED_ENVIRONMENT_VARIABLES)
     assert "hunter2" not in str(recorded) and "pw@" not in str(recorded)
+
+
+def test_windows_caches_are_read_from_processor_information():
+    # RelationProcessorCore (0) and RelationCache (2) entries: only caches count.
+    entries = [(0, 0), (2, 32 * 1024), (2, 512 * 1024), (2, 32 * 2**20), (1, 0)]
+    assert max(harness.windows_cache_sizes(entries)) == 32 * 2**20
+    assert harness.windows_cache_sizes([]) == []
+
+
+def test_noise_just_under_the_bound_is_not_a_violation():
+    ops = _ops()
+    cost = estimate_operations(ops)
+    hardware = HardwareSpec("Spec", peak_flops=1e15, memory_bandwidth=1e9)
+    bound = cost.total_bytes / 1e9
+    case = Case("models", "torch", "cpu", "FF DNN", "eager", 1)
+
+    def violation(seconds):
+        measurement = Measurement(seconds, (seconds, seconds))
+        return harness.result_from_measurement(
+            case, RunConfig(), measurement, hardware, cost=cost
+        ).bound_violation
+
+    assert violation(bound * 0.97) is False  # within the STREAM-noise tolerance
+    assert violation(bound * 0.5) is True
