@@ -12,7 +12,6 @@ Covers:
 
 from __future__ import annotations
 
-import argparse
 import sys
 from pathlib import Path
 from typing import get_args
@@ -25,13 +24,10 @@ from torch import nn
 from neural_cost.estimate import CostEstimate, estimate_operation
 from neural_cost.operations import Operation, OperationKind
 
-# Ensure repo root and benchmarks directory are importable
+# Ensure the repository root (for the benchmarks package) is importable
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-BENCHMARKS_DIR = REPO_ROOT / "benchmarks"
-if str(BENCHMARKS_DIR) not in sys.path:
-    sys.path.insert(0, str(BENCHMARKS_DIR))
 
 
 # ---------------------------------------------------------------------------
@@ -144,37 +140,21 @@ class TestRealisticTopologiesAndScaleTiers:
             out = model(x)
         assert out.shape[0] == x.shape[0]
 
-    def test_collect_data_cli_scale_argument(self):
-        """collect_data.py must expose --scale flag with choices ['micro', 'standard', 'production']."""
-        import collect_data
+    def test_run_cli_scale_argument(self):
+        """run.py exposes --scale with choices micro, standard, production."""
+        from benchmarks.run import build_parser
 
-        parser = argparse.ArgumentParser()
-        # Test if collect_data provides an argument parser helper
-        if hasattr(collect_data, "build_parser"):
-            parser = collect_data.build_parser()
-            actions = {action.dest: action for action in parser._actions}
-            assert "scale" in actions, "CLI parser must support --scale"
-            scale_action = actions["scale"]
-            assert scale_action.default == "standard"
-            assert set(scale_action.choices) == {"micro", "standard", "production"}
-        else:
-            # Check parser definition in main or module
-            source = Path(collect_data.__file__).read_text()
-            assert "--scale" in source, "benchmarks/collect_data.py must implement --scale argument"
+        actions = {action.dest: action for action in build_parser()._actions}
+        assert actions["scale"].default == "standard"
+        assert set(actions["scale"].choices) == {"micro", "standard", "production"}
 
     def test_standard_batch_sweep_values(self):
         """Issue #19 requirement: standard scale default batch sweep is [1, 4, 16, 64]."""
-        import collect_data
+        from benchmarks.harness import RunConfig
+        from benchmarks.models import SCALE_BATCH_SIZES
 
-        if hasattr(collect_data, "SCALE_BATCH_SIZES"):
-            assert collect_data.SCALE_BATCH_SIZES.get("standard") == [1, 4, 16, 64]
-        elif hasattr(collect_data, "STANDARD_BATCH_SIZES"):
-            assert collect_data.STANDARD_BATCH_SIZES == [1, 4, 16, 64]
-        else:
-            source = Path(collect_data.__file__).read_text()
-            assert "[1, 4, 16, 64]" in source or "1, 4, 16, 64" in source, (
-                "collect_data.py must define default standard batch sweep [1, 4, 16, 64]"
-            )
+        assert SCALE_BATCH_SIZES["standard"] == [1, 4, 16, 64]
+        assert RunConfig().model_batches() == [1, 4, 16, 64]
 
 
 # ---------------------------------------------------------------------------
@@ -185,44 +165,33 @@ class TestRealisticTopologiesAndScaleTiers:
 class TestLegacyModelGating:
     """Verify that vanilla RNN and LSTM are excluded by default and enabled via --include-legacy."""
 
-    def test_collect_data_excludes_legacy_models_by_default(self):
+    @staticmethod
+    def _architectures(include_legacy: bool) -> set[str]:
+        from benchmarks.harness import RunConfig
+        from benchmarks.suites import Context
+        from benchmarks.suites.models import plan
+
+        config = RunConfig(include_legacy=include_legacy)
+        return {case.workload for case in plan(Context("torch", "cpu", None, config, None))}
+
+    def test_models_suite_excludes_legacy_models_by_default(self):
         """Default benchmark architectures must NOT include RNN or LSTM."""
-        import collect_data
+        archs = self._architectures(include_legacy=False)
+        assert "RNN" not in archs
+        assert "LSTM" not in archs
 
-        if hasattr(collect_data, "get_benchmarked_architectures"):
-            archs = collect_data.get_benchmarked_architectures(include_legacy=False)
-            assert "RNN" not in archs
-            assert "LSTM" not in archs
-        elif hasattr(collect_data, "DEFAULT_ARCHITECTURES"):
-            assert "RNN" not in collect_data.DEFAULT_ARCHITECTURES
-            assert "LSTM" not in collect_data.DEFAULT_ARCHITECTURES
-        else:
-            source = Path(collect_data.__file__).read_text()
-            assert "--include-legacy" in source, "collect_data.py must implement --include-legacy"
-
-    def test_collect_data_includes_legacy_models_with_flag(self):
-        """Supplying --include-legacy must restore RNN and LSTM benchmarks."""
-        import collect_data
-
-        if hasattr(collect_data, "get_benchmarked_architectures"):
-            archs = collect_data.get_benchmarked_architectures(include_legacy=True)
-            assert "RNN" in archs
-            assert "LSTM" in archs
-        else:
-            source = Path(collect_data.__file__).read_text()
-            assert "include_legacy" in source or "--include-legacy" in source
+    def test_models_suite_includes_legacy_models_with_flag(self):
+        """--include-legacy restores CNN, RNN and LSTM."""
+        archs = self._architectures(include_legacy=True)
+        assert {"CNN", "RNN", "LSTM"} <= archs
 
     def test_cli_parser_include_legacy_flag(self):
         """CLI parser must accept --include-legacy boolean flag defaulting to False."""
-        import collect_data
+        from benchmarks.run import build_parser
 
-        if hasattr(collect_data, "build_parser"):
-            parser = collect_data.build_parser()
-            args = parser.parse_args([])
-            assert getattr(args, "include_legacy", False) is False
-
-            args_legacy = parser.parse_args(["--include-legacy"])
-            assert args_legacy.include_legacy is True
+        parser = build_parser()
+        assert parser.parse_args([]).include_legacy is False
+        assert parser.parse_args(["--include-legacy"]).include_legacy is True
 
 
 # ---------------------------------------------------------------------------
@@ -337,26 +306,12 @@ class TestModernOperatorsAndEstimation:
 
     def test_transformer_fused_sdpa_kernel(self):
         """Transformer benchmark implementation must execute using fused SDPA."""
-        try:
-            from benchmarks.models import get_model
-
-            model, _inputs = get_model("transformer", framework="torch", scale="standard")
-        except ImportError:
-            # Check collect_data implementation
-            import collect_data
-
-            if hasattr(collect_data, "_torch_transformer"):
-                model, _inputs = collect_data._torch_transformer(32)
-            else:
-                pytest.fail("Transformer model builder not found")
-
-        # Verify PyTorch model contains SDPA attention or calls F.scaled_dot_product_attention
         import inspect
 
-        try:
-            source = inspect.getsource(model.__class__)
-        except (OSError, TypeError):
-            source = Path(collect_data.__file__).read_text()
+        from benchmarks.models import get_model, torch_models
+
+        model, _inputs = get_model("transformer", framework="torch", scale="standard")
+        source = inspect.getsource(model.__class__) + inspect.getsource(torch_models)
 
         assert "scaled_dot_product_attention" in source or "sdpa" in source.lower(), (
             "Transformer benchmark must use hardware-accelerated fused SDPA attention"
@@ -369,51 +324,32 @@ class TestModernOperatorsAndEstimation:
 
 
 class TestReportGenerationRobustness:
-    """Verify generate_report.py does not crash when batch 32 is missing."""
+    """The report works for any batch sweep (no hard-coded reference batch)."""
 
-    def test_report_handles_missing_batch_32(self, tmp_path):
-        """generate_report must dynamically select reference batch rather than hardcoding 32."""
-        import generate_report
+    def test_report_handles_any_batches(self, bench_payload):
+        from benchmarks.report import compiled_speedups, render
 
-        hw = {
-            "name": "Apple M3",
-            "peak_flops": 3.6e12,
-            "memory_bandwidth": 100e9,
-            "ridge_point": 36.0,
-        }
-        # Create mock records with standard batch sweep [1, 4, 16, 64] (batch 32 absent)
-        records = [
+        rows = [
             {
-                "framework": "PyTorch",
-                "variant": "baseline",
-                "architecture": "ConvNeXt",
+                "case_id": f"models/torch/cpu/ConvNeXt/{variant}/b{b}",
+                "suite": "models",
+                "framework": "torch",
+                "device": "cpu",
+                "workload": "ConvNeXt",
+                "variant": variant,
                 "batch": b,
-                "flops": 1000,
-                "param_bytes": 500,
-                "total_bytes": 1500,
-                "arith_intensity": 10.0,
-                "latency_median_ms": 5.0,
-                "latency_mean_ms": 5.0,
-                "latency_stddev_ms": 0.1,
-                "latency_cv_pct": 2.0,
+                "status": "ok",
+                "latency_median_ms": 5.0 if variant == "eager" else 2.5,
+                "latency_cv_pct": 1.0,
                 "latency_p95_ms": 5.2,
-                "roofline_efficiency": 0.75,
+                "throughput_per_s": 200.0,
                 "achieved_gflops": 200.0,
-                "achieved_gbw": 20.0,
+                "achieved_gbps": 20.0,
+                "roofline_efficiency": 0.75,
                 "bottleneck": "compute",
             }
             for b in [1, 4, 16, 64]
+            for variant in ("eager", "compiled")
         ]
-
-        # Call efficiency heatmap or helper with batch 32 absent
-        if hasattr(generate_report, "fig_efficiency_heatmap"):
-            try:
-                fig = generate_report.fig_efficiency_heatmap(hw, records)
-                assert fig is not None
-            except ValueError as exc:
-                pytest.fail(f"generate_report crashed on absent batch 32: {exc}")
-        else:
-            source = Path(generate_report.__file__).read_text()
-            assert "batch == 32" not in source or "batches_in_data" in source, (
-                "generate_report.py must dynamically select available reference batches"
-            )
+        assert [r[-1] for r in compiled_speedups(rows)] == ["2.00×"] * 4
+        assert "| ConvNeXt | 64 | PyTorch | compiled |" in render(bench_payload(rows))

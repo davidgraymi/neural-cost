@@ -247,7 +247,7 @@ dispatch.
 
 ### 3. Published validation
 
-`benchmarks/validate.py` runs a grid of MLP, CNN, LSTM and Transformer
+The `validation` benchmark suite runs a grid of MLP, CNN, LSTM and Transformer
 workloads on every installed backend and writes
 [`VALIDATION_REPORT.md`](benchmarks/results/apple-m3/VALIDATION_REPORT.md). It scores three predictors,
 and none of them is ever fit to the workload it predicts:
@@ -280,7 +280,7 @@ That is exactly what the `residual` component isolates. The report contains
 every per-workload number. Run it on your hardware with:
 
 ```bash
-python benchmarks/validate.py
+python benchmarks/run.py --suites validation
 ```
 
 Building the validation harness surfaced and fixed real bugs: weights were
@@ -787,60 +787,37 @@ The script evaluates **FF DNN**, **CNN**, **RNN**, **LSTM**, and **Transformer**
 architectures using a shared hidden dimension (128) and batch size (16).
 Hardware is auto-detected; pass `--peak-flops` / `--memory-bandwidth` to override.
 
-## GPU benchmark
+## Benchmarks
 
-Run the GPU benchmark to evaluate the same five architectures on available GPU
-accelerators (CUDA, ROCm, MPS, or CPU fallback):
+One command runs every benchmark suite (`models`, `llm`, `validation`) in every
+installed framework on every device they can use: the CPU, CUDA, ROCm and
+Apple MPS. It works the same on Linux, macOS and Windows:
 
 ```bash
-# Auto-detect GPU (CUDA → MPS → CPU fallback)
-python benchmarks/collect_gpu_data.py
-
-# Quick run (fewer batch sizes / repeats)
-python benchmarks/collect_gpu_data.py --quick
-
-# Explicit CUDA device
-python benchmarks/collect_gpu_data.py --device cuda
-
-# Apple Silicon GPU
-python benchmarks/collect_gpu_data.py --device mps
-
-# Override hardware specs (e.g. NVIDIA A100 80 GB)
-python benchmarks/collect_gpu_data.py \
-  --peak-flops 312e12 --memory-bandwidth 2.0e12
+python benchmarks/run.py            # or: python -m benchmarks
+python benchmarks/run.py --quick    # smaller grid, fewer repeats
+python benchmarks/run.py --suites models --frameworks torch jax --devices cpu cuda
 ```
+
+```python
+from benchmarks import run_benchmarks
+payload = run_benchmarks(quick=True)
+```
+
+Every case (suite × framework × device × workload × variant × batch) is timed
+by the same function with the same warmup and repeat settings, scored against
+the same per-device roofline, and written as a row with the same columns.
+A case that cannot run is still a row, with its status and reason. Each run
+writes `results.json`, `results.csv` and `REPORT.md` to
+`benchmarks/results/<machine>/<UTC time>-<commit>/`, stamped with the
+neural-cost version, git commit, branch and dirty flag, every framework and
+plugin version, CUDA/cuDNN versions, OS, CPU, RAM, the command line and the
+start and end times. See [Benchmarks](docs/src/content/docs/benchmarks.md) for
+the details.
 
 No CUDA machine? [`benchmarks/cloud_gpu_benchmark.ipynb`](benchmarks/cloud_gpu_benchmark.ipynb)
 runs the suite on a free Colab or Kaggle GPU at a chosen commit and packages the
-results for `benchmarks/results/<device>/`.
-
-Results are written to `benchmarks/results/<device>/benchmark_gpu_data.json`
-(for example `nvidia-tesla-t4/` or `apple-m3/`), stamped with the neural-cost
-version, git commit and framework versions.
-Generate figures and the full markdown report:
-
-```bash
-python benchmarks/generate_gpu_report.py
-# → benchmarks/results/<device>/GPU_BENCHMARK_REPORT.md + figures/gpu_fig*.png
-```
-
-### GPU-vs-CPU crossover analysis
-
-Find the exact batch size at which each architecture first runs faster on GPU than CPU:
-
-```bash
-# Collect CPU baseline first (if not already done)
-python benchmarks/collect_data.py
-
-# Run GPU benchmark with the fine batch-size grid (1, 4, 8 … 1024)
-python benchmarks/collect_gpu_data.py --crossover
-
-# Regenerate report — Figure GPU-8 (crossover plot) will now be included
-python benchmarks/generate_gpu_report.py
-```
-
-The crossover analysis sweeps `CROSSOVER_BATCH_SIZES = [1, 4, 8, 16, 32, 64, 128, 256, 512, 1024]`
-and prints a table showing the first batch at which GPU latency drops below CPU latency.
+results for `benchmarks/results/`.
 
 ### JAX on Apple Silicon (MPS / Metal)
 
@@ -854,10 +831,10 @@ pip install "neural-cost[jax-metal]"
 # or directly:
 pip install jax-metal
 
-# Community jax-mps plugin via package extra (set JAX_PLATFORMS=mps):
+# Community jax-mps plugin via package extra:
 pip install "neural-cost[jax-mps]"
 # or directly:
-pip install jax-mps && JAX_PLATFORMS=mps python benchmarks/collect_gpu_data.py
+pip install jax-mps && python benchmarks/run.py   # run.py selects JAX's mps device itself
 ```
 
 **What the plugins are.** `jax-metal` is Apple's Metal PJRT plugin.
@@ -1293,7 +1270,7 @@ alongside `softmax`, `layernorm`, `batchnorm`, and `pooling`.  Recurrent layers
 (RNN, GRU, LSTM) are modelled as one input→hidden GEMM over all timesteps plus
 T sequential hidden→hidden GEMMs.  The published validation covers single-device
 eager PyTorch (CPU, MPS) and jitted JAX on one Apple M3; CUDA results come from
-running `benchmarks/validate.py` on such a machine, and the analytical
+running `python benchmarks/run.py --suites validation` on such a machine, and the analytical
 LLM-serving and distributed models (MoE, paged attention, continuous batching,
 3D parallelism) are not yet validated against measured systems.  Static training storage includes gradients
 and optimizer state but does not yet trace a full backward graph.  Activation

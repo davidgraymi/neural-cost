@@ -1,7 +1,6 @@
 import json
 import sys
 import unittest
-from dataclasses import asdict
 from pathlib import Path
 
 # Ensure repo root is importable
@@ -18,54 +17,25 @@ from neural_cost.adapters import TorchAdapter
 
 
 class BenchmarkMemoryTelemetryTests(unittest.TestCase):
-    def test_bench_record_schema_includes_memory_telemetry(self) -> None:
-        from benchmarks.collect_data import BenchRecord
+    def test_result_schema_includes_memory_telemetry(self) -> None:
+        from benchmarks.harness import FIELDS, Case, Result, RunConfig, result_from_measurement
 
-        record = BenchRecord(
-            framework="PyTorch",
-            variant="baseline",
-            architecture="FF DNN",
-            batch=8,
-            flops=100_000,
-            param_bytes=50_000,
-            total_bytes=150_000,
-            arith_intensity=0.67,
-            latency_median_ms=0.5,
-            latency_mean_ms=0.51,
-            latency_stddev_ms=0.02,
-            latency_cv_pct=3.9,
-            latency_p95_ms=0.55,
-            roofline_efficiency=0.15,
-            achieved_gflops=0.2,
-            achieved_gbw=0.3,
-            bottleneck="memory",
-            peak_allocated_bytes=60_000,
-            peak_reserved_bytes=80_000,
-            memory_overhead_ratio=1.2,
-            theoretical_min_bytes=50_000,
-            theoretical_conservative_bytes=70_000,
+        self.assertIn("peak_allocated_bytes", FIELDS)
+        self.assertIn("peak_reserved_bytes", FIELDS)
+        self.assertIn("param_bytes", FIELDS)
+        case = Case("models", "torch", "cpu", "FF DNN", "eager", 8)
+        meas = Measurement(
+            5e-4, (5e-4, 5.1e-4), peak_memory_bytes=60_000, reserved_memory_bytes=80_000
         )
-
-        d = asdict(record)
-        self.assertIn("peak_allocated_bytes", d)
-        self.assertIn("peak_reserved_bytes", d)
-        self.assertIn("memory_overhead_ratio", d)
-        self.assertIn("theoretical_min_bytes", d)
-        self.assertIn("theoretical_conservative_bytes", d)
-        self.assertEqual(d["peak_allocated_bytes"], 60_000)
-        self.assertEqual(d["peak_reserved_bytes"], 80_000)
-        self.assertEqual(d["memory_overhead_ratio"], 1.2)
-
-        # Ensure json serializable
-        encoded = json.dumps(d)
-        decoded = json.loads(encoded)
-        self.assertEqual(decoded["peak_allocated_bytes"], 60_000)
+        row = result_from_measurement(case, RunConfig(), meas, None, param_bytes=50_000).to_dict()
+        self.assertEqual(row["peak_allocated_bytes"], 60_000)
+        self.assertEqual(row["peak_reserved_bytes"], 80_000)
+        self.assertEqual(json.loads(json.dumps(row))["param_bytes"], 50_000)
+        self.assertIsInstance(Result.from_dict(row), Result)
 
     def test_torch_block_collects_memory_telemetry(self) -> None:
         pytest.importorskip("torch")
         import torch
-
-        from benchmarks.collect_data import _torch_block
 
         model = torch.nn.Sequential(
             torch.nn.Linear(64, 128),
@@ -75,7 +45,7 @@ class BenchmarkMemoryTelemetryTests(unittest.TestCase):
         x = torch.randn(8, 64)
 
         # The benchmark scripts time through the adapter, like users do.
-        meas = _torch_block(model, (x,), warmup=2, repeats=5)
+        meas = TorchAdapter().benchmark(model, x, warmup=2, repeats=5)
         self.assertIsInstance(meas, Measurement)
         self.assertEqual(len(meas.samples_seconds), 5)
         self.assertIsNotNone(meas.sync_overhead_seconds)
@@ -118,8 +88,6 @@ class BenchmarkMemoryTelemetryTests(unittest.TestCase):
         pytest.importorskip("torch")
         import torch
 
-        from benchmarks.collect_data import _torch_block
-
         adapter = TorchAdapter()
         model = torch.nn.Sequential(
             torch.nn.Linear(32, 64),
@@ -133,54 +101,12 @@ class BenchmarkMemoryTelemetryTests(unittest.TestCase):
         self.assertGreater(mem.parameter_bytes, 0)
         self.assertGreater(mem.inference_minimum_bytes, 0)
 
-        meas = _torch_block(model, (x,), warmup=1, repeats=2)
+        meas = adapter.benchmark(model, x, warmup=1, repeats=2)
         mem_gap = analyze_memory_gap(mem, meas)
         self.assertEqual(mem_gap.observed_peak_bytes, meas.peak_memory_bytes)
         self.assertEqual(mem_gap.observed_reserved_bytes, meas.reserved_memory_bytes)
         self.assertIsNotNone(mem_gap.overhead_ratio)
         self.assertGreater(len(mem_gap.findings), 0)
-
-    def test_generate_report_rep_batch_and_memory_fig(self) -> None:
-        pytest.importorskip("matplotlib")
-        from benchmarks.generate_report import fig_memory_utilization, rep_batch
-
-        records = [
-            {
-                "framework": "PyTorch",
-                "variant": "baseline",
-                "architecture": "FF DNN",
-                "batch": 8,
-                "theoretical_min_bytes": 50_000,
-                "theoretical_conservative_bytes": 70_000,
-                "peak_allocated_bytes": 60_000,
-                "peak_reserved_bytes": 60_000,
-                "memory_overhead_ratio": 1.2,
-            },
-            {
-                "framework": "PyTorch",
-                "variant": "compiled",
-                "architecture": "FF DNN",
-                "batch": 8,
-                "theoretical_min_bytes": 50_000,
-                "theoretical_conservative_bytes": 70_000,
-                "peak_allocated_bytes": 58_000,
-                "peak_reserved_bytes": 58_000,
-                "memory_overhead_ratio": 1.16,
-            },
-        ]
-        self.assertEqual(rep_batch(records, preferred=32), 8)
-        self.assertEqual(rep_batch([{"batch": 32}, {"batch": 64}], preferred=32), 32)
-
-        hw = {
-            "name": "Mock Hardware",
-            "peak_flops": 1e12,
-            "memory_bandwidth": 50e9,
-            "ridge_point": 20.0,
-            "measured_bw_gb_s": 45.0,
-            "source": "mock",
-        }
-        fig_path = fig_memory_utilization(hw, records)
-        self.assertTrue(Path(fig_path).exists())
 
 
 def test_torch_cpu_peak_is_high_water_not_sum_of_allocations() -> None:

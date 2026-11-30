@@ -5,7 +5,7 @@ section: "Reference"
 order: 2
 ---
 
-`benchmarks/validate.py` runs a grid of MLP, CNN, LSTM and Transformer
+The `validation` benchmark suite runs a grid of MLP, CNN, LSTM and Transformer
 workloads on every installed backend and writes
 [`VALIDATION_REPORT.md`](https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/VALIDATION_REPORT.md). It scores three predictors,
 and none of them is ever fit to the workload it predicts:
@@ -38,7 +38,7 @@ That is exactly what the `residual` component isolates. The report contains
 every per-workload number. Run it on your hardware with:
 
 ```bash
-python benchmarks/validate.py
+python benchmarks/run.py --suites validation
 ```
 
 Building the validation harness surfaced and fixed real bugs: weights were

@@ -1,17 +1,17 @@
-"""LLM Prefill vs. Decode Phase Discrepancy & KV Cache Benchmarking.
+"""LLM kernels and estimates used by the ``llm`` suite (``benchmarks/suites/llm.py``).
 
-Evaluates operational regimes of Large Language Models:
-- Prefill phase: compute-bound parallel processing of prompt context (reporting TTFT and GFLOP/s).
-- Decode phase: memory-bandwidth bound autoregressive token generation with KV-cache retrieval
-  (reporting tokens/second, memory bandwidth utilization, and gap analysis).
+The ``benchmark_*`` functions are standalone helpers for notebooks and tests.
+Run the suite with the other benchmarks::
+
+    python benchmarks/run.py --suites llm
+
+``python benchmarks/llm_bench.py [args]`` is the same command.
 """
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,6 @@ if str(REPO_ROOT) not in sys.path:
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from benchmarks.run_info import results_dir, run_metadata
 from neural_cost import (
     HardwareSpec,
     detect_hardware,
@@ -246,17 +245,10 @@ class MoEDecodeMetrics:
     arithmetic_intensity: float
 
 
-def benchmark_moe_decode(
-    batch_size: int = 1,
-    embed_dim: int = 1024,
-    expert_hidden_dim: int = 2048,
-    num_experts: int = 8,
-    top_k: int = 2,
-    warmup: int = 3,
-    repeats: int = 10,
-    hardware: HardwareSpec | None = None,
-) -> MoEDecodeMetrics:
-    """Benchmark a single token decode step across an MoE layer."""
+def build_moe(
+    embed_dim: int, expert_hidden_dim: int, num_experts: int, top_k: int, device: Any = None
+) -> Any:
+    """A top-k routed mixture-of-experts layer (router + SiLU MLP experts)."""
     import torch
     import torch.nn as nn
     import torch.nn.functional as F
@@ -289,7 +281,23 @@ def benchmark_moe_decode(
                         out[mask] += weights[mask, i : i + 1] * self.experts[exp_id](x_flat[mask])
             return out.view(b, s, d)
 
-    model = SyntheticMoE(embed_dim, expert_hidden_dim, num_experts, top_k)
+    return SyntheticMoE(embed_dim, expert_hidden_dim, num_experts, top_k).to(device).eval()
+
+
+def benchmark_moe_decode(
+    batch_size: int = 1,
+    embed_dim: int = 1024,
+    expert_hidden_dim: int = 2048,
+    num_experts: int = 8,
+    top_k: int = 2,
+    warmup: int = 3,
+    repeats: int = 10,
+    hardware: HardwareSpec | None = None,
+) -> MoEDecodeMetrics:
+    """Benchmark a single token decode step across an MoE layer."""
+    import torch
+
+    model = build_moe(embed_dim, expert_hidden_dim, num_experts, top_k)
     x = torch.randn(batch_size, 1, embed_dim)
 
     with torch.no_grad():
@@ -491,69 +499,11 @@ def benchmark_paged_attention(
     )
 
 
-def build_parser() -> argparse.ArgumentParser:
-    """Build CLI parser for LLM benchmarking."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--prompt-lengths",
-        nargs="+",
-        type=int,
-        default=[128, 512, 2048],
-        help="Prompt context lengths to benchmark",
-    )
-    parser.add_argument("--gen-tokens", type=int, default=16, help="Tokens to generate in decode")
-    parser.add_argument("--batch-size", type=int, default=1, help="Batch size")
-    parser.add_argument("--embed-dim", type=int, default=1024, help="Embedding hidden dimension")
-    parser.add_argument("--num-heads", type=int, default=8, help="Attention heads")
-    parser.add_argument("--quick", action="store_true", help="Quick run")
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=None,
-        help="Path to save JSON results (default: benchmarks/results/<device>/llm_benchmark_data.json)",
-    )
-    return parser
-
-
 def main() -> None:
-    parser = build_parser()
-    args = parser.parse_args()
+    """``llm_bench.py [args]`` is ``run.py --suites llm [args]``."""
+    from benchmarks.run import main as run_main
 
-    hardware, _ = detect_hardware(device="cpu")  # the models run on CPU tensors
-    lengths = [128, 512] if args.quick else args.prompt_lengths
-
-    print(f"Hardware: {hardware.name} ({hardware.peak_flops/1e12:.2f} TFLOP/s, {hardware.memory_bandwidth/1e9:.1f} GB/s)")
-    print("=" * 80)
-    print(f"{'Phase':<10} {'Prompt':<8} {'Batch':<6} {'Latency':<12} {'Throughput':<18} {'Traffic / Util':<20}")
-    print("-" * 80)
-
-    prefills = []
-    decodes = []
-
-    for p_len in lengths:
-        p_met = benchmark_llm_prefill(prompt_len=p_len, batch_size=args.batch_size, embed_dim=args.embed_dim, num_heads=args.num_heads)
-        prefills.append(p_met)
-        print(f"{'Prefill':<10} {p_met.prompt_len:<8} {p_met.batch_size:<6} {p_met.ttft_ms:8.2f} ms  {p_met.achieved_gflops:8.1f} GFLOP/s   {p_met.throughput_tokens_s:8.0f} tok/s")
-
-        d_met = benchmark_llm_decode(prompt_len=p_len, gen_tokens=args.gen_tokens, batch_size=args.batch_size, embed_dim=args.embed_dim, num_heads=args.num_heads, hardware=hardware)
-        decodes.append(d_met)
-        print(f"{'Decode':<10} {d_met.prompt_len:<8} {d_met.batch_size:<6} {d_met.latency_ms:8.2f} ms  {d_met.tokens_per_sec:8.1f} tok/s      {d_met.achieved_gbw:6.1f} GB/s ({d_met.memory_bw_util:.1%})")
-
-    output = args.output or results_dir(hardware.name) / "llm_benchmark_data.json"
-    if output:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "run": run_metadata(hardware.name, script="llm_bench.py"),
-            "hardware": {
-                "name": hardware.name,
-                "peak_flops": hardware.peak_flops,
-                "memory_bandwidth": hardware.memory_bandwidth,
-            },
-            "prefill": [asdict(p) for p in prefills],
-            "decode": [asdict(d) for d in decodes],
-        }
-        output.write_text(json.dumps(payload, indent=2))
-        print(f"\nSaved {len(prefills) + len(decodes)} LLM records → {output}")
+    raise SystemExit(run_main(["--suites", "llm", *sys.argv[1:]]))
 
 
 if __name__ == "__main__":

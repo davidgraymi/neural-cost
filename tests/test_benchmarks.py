@@ -1,287 +1,308 @@
-"""Tests for benchmark collection, diagnostics, and reporting capabilities."""
+"""The benchmark harness: one schema, one timing path, one entry point for every suite."""
 
 from __future__ import annotations
 
+import importlib
+import json
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
-torch = pytest.importorskip("torch")
-from torch import nn
-
-from neural_cost.adapters import TorchAdapter, TorchFxAdapter
-from neural_cost.analysis import analyze_gap
 from neural_cost.estimate import estimate_operations
 from neural_cost.hardware import CacheSpec, HardwareSpec
-from neural_cost.memory import estimate_memory
 from neural_cost.operations import Operation
+from neural_cost.profiler import Measurement
 
-# Add benchmarks directory to sys.path so we can import helper modules
-BENCHMARKS_DIR = Path(__file__).parent.parent / "benchmarks"
-if str(BENCHMARKS_DIR) not in sys.path:
-    sys.path.insert(0, str(BENCHMARKS_DIR))
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-import collect_data
-import collect_gpu_data
-import generate_report
+from benchmarks import harness, run
+from benchmarks.harness import FIELDS, Case, Result, RunConfig
+from benchmarks.suites import SUITE_FRAMEWORKS, Context
 
-
-class SimpleToyModel(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.fc1 = nn.Linear(32, 64)
-        self.relu = nn.ReLU()
-        self.fc2 = nn.Linear(64, 10)
-
-    def forward(self, x):
-        return self.fc2(self.relu(self.fc1(x)))
+FAST = {"warmup": 1, "repeats": 3, "min_warmup_seconds": 0.0}
 
 
-def test_collect_data_make_bench_record_diagnostics():
-    """Verify that _make_bench_record captures fusion, cache, and layer diagnostics."""
-    ops = [
+def _ops():
+    return [
         Operation("fc1", "linear", ((32, 128), (128, 64)), (32, 64), dtype_bytes=4),
         Operation("relu", "elementwise", ((32, 64),), (32, 64), dtype_bytes=4),
         Operation("fc2", "linear", ((32, 64), (64, 10)), (32, 10), dtype_bytes=4),
     ]
 
-    cost = estimate_operations(ops)
-    mem = estimate_memory(ops)
 
-    prof = SimpleNamespace(
-        cost=cost,
-        memory=mem,
-        operations=ops,
-    )
+# ---------------------------------------------------------------------------
+# Schema
+# ---------------------------------------------------------------------------
 
-    hw = HardwareSpec(
-        name="TestHW",
+
+def test_every_row_has_the_same_columns():
+    case = Case("models", "torch", "cpu", "FF DNN", "eager", 4, {"scale": "micro"})
+    config = RunConfig()
+    skipped = Result.for_case(case, config, harness.SKIPPED, "too big").to_dict()
+    measured = harness.result_from_measurement(
+        case, config, Measurement(1e-3, (1e-3, 1.1e-3, 0.9e-3)), None
+    ).to_dict()
+    assert list(skipped) == list(measured) == list(FIELDS)
+    assert skipped["scale"] == "micro" and skipped["status"] == "skipped"
+    assert Result.from_dict(measured).to_dict() == measured
+
+
+def test_result_from_measurement_scores_against_the_spec():
+    ops = _ops()
+    hardware = HardwareSpec(
+        "TestHW",
         peak_flops=1e12,
         memory_bandwidth=1e11,
-        caches=(
-            CacheSpec("L1", bandwidth=1e12, capacity=128 * 1024),
-            CacheSpec("L2", bandwidth=5e11, capacity=512 * 1024),
-            CacheSpec("L3", bandwidth=2e11, capacity=16 * 1024 * 1024),
-        ),
+        caches=(CacheSpec("L1", bandwidth=1e12, capacity=128 * 1024),),
     )
-
-    meas = SimpleNamespace(median_seconds=1e-3, samples_seconds=(1e-3,))
-    gap = analyze_gap(
-        prof.cost,
-        meas,
-        hw,
+    case = Case("models", "torch", "cpu", "FF DNN", "compiled", 32)
+    row = harness.result_from_measurement(
+        case,
+        RunConfig(**FAST),
+        Measurement(1e-3, (1e-3, 1e-3, 1e-3)),
+        hardware,
+        cost=estimate_operations(ops),
         operations=ops,
+        param_bytes=1234,
     )
+    assert row.latency_median_ms == pytest.approx(1.0)
+    assert row.throughput_per_s == pytest.approx(32_000)
+    assert row.flops == estimate_operations(ops).flops
+    assert 0 < row.roofline_efficiency < 1 and row.bound_violation is False
+    assert row.param_bytes == 1234
+    assert (row.warmup, row.repeats, row.samples) == (1, 3, 3)
+    assert row.extra["resident_cache"] == "L1"
+    assert row.extra["fused_traffic_reduction"] > 0
+    assert "fc" in row.extra["top_layer"]
 
-    st = {
-        "median": 1.0,
-        "mean": 1.01,
-        "stddev": 0.02,
-        "cv": 2.0,
-        "p95": 1.05,
-    }
 
-    rec = collect_data._make_bench_record(
-        framework="PyTorch",
-        variant="compiled",
-        arch="FF DNN",
-        batch=32,
-        prof=prof,
-        gap=gap,
-        st=st,
+def test_a_measurement_below_the_bound_is_a_violation():
+    ops = _ops()
+    hardware = HardwareSpec("Slow", peak_flops=1e6, memory_bandwidth=1e6)
+    row = harness.result_from_measurement(
+        Case("models", "torch", "cpu", "FF DNN", "eager", 1),
+        RunConfig(),
+        Measurement(1e-6, (1e-6, 1e-6)),
+        hardware,
+        cost=estimate_operations(ops),
     )
-
-    assert rec.framework == "PyTorch"
-    assert rec.cache_resident is True
-    assert rec.cache_name == "L1"
-    assert rec.cache_bound_ms is not None
-    assert rec.fused_efficiency is not None
-    assert rec.fused_lower_bound_ms is not None
-    assert rec.traffic_reduction_pct is not None
-    assert rec.traffic_reduction_pct > 0
-    assert rec.top_layer_bottleneck is not None
-    assert "fc" in rec.top_layer_bottleneck
-    assert rec.top_layer_share_pct is not None
-    assert rec.top_layer_share_pct > 0
+    assert row.bound_violation is True
 
 
-def test_collect_gpu_data_make_bench_record_diagnostics():
-    """Verify that _make_gpu_bench_record captures diagnostics."""
-    ops = [
-        Operation("layer1", "linear", ((32, 128), (128, 64)), (32, 64), dtype_bytes=4),
-        Operation("relu", "elementwise", ((32, 64),), (32, 64), dtype_bytes=4),
+def test_floats_are_rounded_the_same_everywhere():
+    row = Result.for_case(Case("models", "torch", "cpu", "FF DNN", "eager", 4), RunConfig())
+    row.latency_median_ms = 1.23456789123
+    row.extra = {"nested": [0.1 + 0.2]}
+    data = row.to_dict()
+    assert data["latency_median_ms"] == 1.23457
+    assert data["extra"]["nested"] == [0.3]
+
+
+def test_csv_has_the_schema_columns():
+    row = Result.for_case(Case("llm", "torch", "cpu", "decode L=128", "eager", 1), RunConfig())
+    row.extra = {"a": 1}
+    lines = harness.to_csv([row.to_dict()]).splitlines()
+    assert lines[0].split(",") == list(FIELDS)
+    assert '"{""a"": 1}"' in lines[1]
+
+
+# ---------------------------------------------------------------------------
+# Configuration and planning
+# ---------------------------------------------------------------------------
+
+
+def test_run_config_defaults_and_validation():
+    assert (RunConfig().warmup, RunConfig().repeats) == (15, 40)
+    assert (RunConfig(quick=True).warmup, RunConfig(quick=True).repeats) == (5, 15)
+    assert RunConfig(batches=[2, 8]).model_batches() == [2, 8]
+    assert RunConfig.from_dict(RunConfig(quick=True).to_dict()) == RunConfig(quick=True)
+    with pytest.raises(ValueError):
+        RunConfig(suites=["nope"])
+    with pytest.raises(ValueError):
+        RunConfig(devices=["tpu"])
+    with pytest.raises(ValueError):
+        RunConfig(repeats=1)
+
+
+@pytest.mark.parametrize("suite", harness.SUITES)
+def test_every_device_plans_the_same_grid(suite):
+    module = importlib.import_module(f"benchmarks.suites.{suite}")
+    config = RunConfig(quick=True)
+    for framework in SUITE_FRAMEWORKS[suite]:
+        grids = {
+            device: [
+                (c.workload, c.variant, c.batch)
+                for c in module.plan(Context(framework, device, None, config, None))
+            ]
+            for device in harness.DEVICES
+        }
+        assert grids["cpu"], f"{suite}/{framework} plans nothing"
+        assert all(grid == grids["cpu"] for grid in grids.values())
+
+
+def test_models_suite_is_the_same_grid_for_every_framework():
+    from benchmarks.suites.models import plan
+
+    config = RunConfig(include_legacy=True)
+    grids = [
+        [(c.workload, c.variant, c.batch) for c in plan(Context(f, "cpu", None, config, None))]
+        for f in SUITE_FRAMEWORKS["models"]
     ]
+    assert grids[0] == grids[1] == grids[2]
+    expected = {"FF DNN", "ConvNeXt", "ViT", "Transformer", "CNN", "RNN", "LSTM"}
+    assert {g[0] for g in grids[0]} == expected
 
-    cost = estimate_operations(ops)
-    mem = estimate_memory(ops)
 
-    prof = SimpleNamespace(
-        cost=cost,
-        memory=mem,
-        operations=ops,
+def test_validation_grid_matches_the_workloads():
+    pytest.importorskip("torch")
+    from benchmarks import validate
+
+    names = [w.name for w in validate.torch_workloads("cpu", quick=True)]
+    assert names == [f"{w} b={b}" for w, b in validate.validation_grid("torch", quick=True)]
+
+
+def test_cli_lists_the_plan(capsys):
+    argv = ["--list", "--quick", "--suites", "models", "--frameworks", "torch", "--devices", "cpu"]
+    assert run.main(argv) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "models/torch/cpu/FF DNN/compiled/b16" in lines
+    assert len(lines) == 4 * 2 * 2  # 4 architectures × quick batches [4, 16] × 2 variants
+
+
+def test_cli_spec_override():
+    args = run.build_parser().parse_args(["--spec", "cuda:312e12:2e12"])
+    assert run.config_from_args(args).specs == {"cuda": (312e12, 2e12)}
+    with pytest.raises(SystemExit):
+        run.build_parser().parse_args(["--spec", "gpu:1:2"])
+
+
+# ---------------------------------------------------------------------------
+# Worker isolation
+# ---------------------------------------------------------------------------
+
+
+def test_worker_environment_pins_each_framework_to_its_device(monkeypatch):
+    for name in (
+        "XLA_PYTHON_CLIENT_PREALLOCATE",
+        "TF_FORCE_GPU_ALLOW_GROWTH",
+        "CUDA_VISIBLE_DEVICES",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    env = harness.worker_environment("jax", "cpu", "cpu", 7)
+    assert env["JAX_PLATFORMS"] == "cpu"
+    assert env["XLA_PYTHON_CLIENT_PREALLOCATE"] == "false"
+    assert env["TF_FORCE_GPU_ALLOW_GROWTH"] == "true"
+    assert env["PYTHONHASHSEED"] == "7"
+    assert harness.worker_environment("jax", "cuda", "cuda", 0)["JAX_PLATFORMS"] == "cuda,cpu"
+    assert harness.worker_environment("jax", "mps", "METAL", 0)["JAX_PLATFORMS"] == "METAL,cpu"
+    assert (
+        harness.worker_environment("tensorflow", "cpu", "/CPU:0", 0)["CUDA_VISIBLE_DEVICES"] == "-1"
+    )
+    assert "CUDA_VISIBLE_DEVICES" not in harness.worker_environment(
+        "tensorflow", "cuda", "/GPU:0", 0
     )
 
-    hw = HardwareSpec(
-        name="TestGPU",
-        peak_flops=1e13,
-        memory_bandwidth=5e11,
-        caches=(CacheSpec("SRAM", bandwidth=2e12, capacity=128 * 1024),),
-    )
 
-    meas = SimpleNamespace(median_seconds=5e-4, samples_seconds=(5e-4,))
-    gap = analyze_gap(
-        prof.cost,
-        meas,
-        hw,
-        operations=ops,
-    )
-
-    st = {
-        "median": 0.5,
-        "mean": 0.51,
-        "stddev": 0.01,
-        "cv": 2.0,
-        "p95": 0.52,
+def _payload():
+    return {
+        "devices": {"cpu": {"platforms": {"torch": "cpu"}, "memory_budget_bytes": None}},
+        "hardware": {},
     }
 
-    rec = collect_gpu_data._make_gpu_bench_record(
-        framework="PyTorch",
-        variant="compiled",
-        device="cuda:0",
-        arch="FF DNN",
-        batch=64,
-        prof=prof,
-        gap=gap,
-        st=st,
-    )
 
-    assert rec.framework == "PyTorch"
-    assert rec.cache_resident is True
-    assert rec.cache_name == "SRAM"
-    assert rec.fused_efficiency is not None
-    assert rec.traffic_reduction_pct is not None
-    assert rec.top_layer_bottleneck is not None
+def _fake_worker(lines, code):
+    def fake(args, env, timeout):
+        job = json.loads(Path(args[1]).read_text())
+        with open(job["output"], "w") as out:
+            out.writelines(json.dumps(line) + "\n" for line in lines)
+        return code, "Killed: out of memory"
+
+    return fake
+
+
+def test_a_crashed_worker_leaves_error_rows_for_unfinished_cases(monkeypatch, tmp_path):
+    config = RunConfig(**FAST)
+    cases = [Case("models", "torch", "cpu", "FF DNN", v, 1) for v in ("eager", "compiled")]
+    done = Result.for_case(cases[0], config).to_dict()
+    lines = [{"type": "plan", "case": c.to_dict()} for c in cases]
+    lines.append({"type": "result", "result": done})
+    monkeypatch.setattr(harness, "_run_worker", _fake_worker(lines, -9))
+    rows, _ = harness.run_group("models", "torch", "cpu", config, _payload(), tmp_path)
+    assert [r["status"] for r in rows] == ["ok", "error"]
+    assert "code -9" in rows[1]["reason"] and rows[1]["case_id"] == cases[1].case_id
+
+
+def test_a_worker_that_dies_before_planning_leaves_one_group_row(monkeypatch, tmp_path):
+    monkeypatch.setattr(harness, "_run_worker", _fake_worker([], 1))
+    rows, _ = harness.run_group("llm", "torch", "cpu", RunConfig(), _payload(), tmp_path)
+    assert len(rows) == 1 and rows[0]["workload"] == "*" and rows[0]["status"] == "error"
+
+
+# ---------------------------------------------------------------------------
+# Timing and the whole pipeline
+# ---------------------------------------------------------------------------
+
+
+def test_measure_times_through_the_adapter():
+    torch = pytest.importorskip("torch")
+    from neural_cost.adapters import TorchAdapter
+
+    model = torch.nn.Linear(16, 4).eval()
+    case = Case("models", "torch", "cpu", "toy", "eager", 2)
+    row = harness.measure(
+        case, RunConfig(**FAST), None, TorchAdapter(), model, (torch.randn(2, 16),)
+    )
+    assert row.status == "ok" and row.samples == 3 and row.latency_median_ms > 0
+    assert row.roofline_efficiency is None  # no spec, no roofline columns
 
 
 def test_torch_fx_adapter_integration():
-    """Verify TorchFxAdapter runs in benchmark model evaluation."""
+    torch = pytest.importorskip("torch")
+    from neural_cost.adapters import TorchAdapter, TorchFxAdapter
     from neural_cost.model import profile_model
 
-    model = SimpleToyModel()
-    dummy_input = torch.randn(4, 32)
-
-    fx_adapter = TorchFxAdapter()
-    fx_prof = profile_model(model, (dummy_input,), fx_adapter)
-
-    adapter = TorchAdapter()
-    std_prof = profile_model(model, (dummy_input,), adapter)
-
+    model = torch.nn.Sequential(torch.nn.Linear(32, 64), torch.nn.ReLU(), torch.nn.Linear(64, 10))
+    x = torch.randn(4, 32)
+    fx_prof = profile_model(model, (x,), TorchFxAdapter())
+    std_prof = profile_model(model, (x,), TorchAdapter())
     assert len(fx_prof.operations) >= len(std_prof.operations)
     assert any(op.kind == "elementwise" for op in fx_prof.operations)
 
 
-def test_report_diagnostics_table_formatting():
-    """Verify that report diagnostics table handles present and missing fields."""
-    sample_records = [
-        {
-            "framework": "PyTorch",
-            "variant": "compiled",
-            "architecture": "FF DNN",
-            "batch": 32,
-            "fused_efficiency": 0.082,
-            "traffic_reduction_pct": 14.5,
-            "cache_resident": True,
-            "cache_name": "L2",
-            "top_layer_bottleneck": "fc1 (linear, memory-bound)",
-            "top_layer_share_pct": 52.3,
-        },
-        {
-            "framework": "JAX",
-            "variant": "jit",
-            "architecture": "FF DNN",
-            "batch": 32,
-            # legacy or missing fields
-            "fused_efficiency": None,
-            "traffic_reduction_pct": None,
-            "cache_resident": False,
-            "cache_name": None,
-            "top_layer_bottleneck": None,
-            "top_layer_share_pct": None,
-        },
-    ]
-
-    # Test CPU report diagnostics table
-    def dummy_select(records, **kwargs):
-        res = records
-        for k, v in kwargs.items():
-            res = [r for r in res if r.get(k) == v]
-        return res
-
-    orig_select = generate_report.select
-    generate_report.select = dummy_select
-    try:
-        # Construct table using the logic in generate_report
-        rows = [
-            "| Architecture | Framework | Variant | Fused Efficiency | Traffic Saved | Resident Cache | Top Layer Bottleneck | Layer Share |",
-            "|---|---|---|---|---|---|---|---|",
-        ]
-        for arch in ["FF DNN"]:
-            for fw in ["PyTorch", "JAX"]:
-                for variant in ["compiled", "jit"]:
-                    hits = dummy_select(
-                        sample_records, framework=fw, variant=variant, architecture=arch, batch=32
-                    )
-                    if not hits:
-                        continue
-                    r = hits[0]
-                    fused_eff = (
-                        f"{r['fused_efficiency']:.1%}"
-                        if r.get("fused_efficiency") is not None
-                        else "—"
-                    )
-                    traffic = (
-                        f"{r['traffic_reduction_pct']:.1f}%"
-                        if r.get("traffic_reduction_pct") is not None
-                        else "—"
-                    )
-                    res = (
-                        f"{r['cache_name']}"
-                        if r.get("cache_resident") and r.get("cache_name")
-                        else ("Yes" if r.get("cache_resident") else "DRAM")
-                    )
-                    top_layer = r.get("top_layer_bottleneck") or "—"
-                    share = (
-                        f"{r['top_layer_share_pct']:.1f}%"
-                        if r.get("top_layer_share_pct") is not None
-                        else "—"
-                    )
-                    rows.append(
-                        f"| {arch} | {fw} | {variant} | {fused_eff} | {traffic} | {res} | {top_layer} | {share} |"
-                    )
-        tbl = "\n".join(rows)
-        assert "8.2%" in tbl
-        assert "14.5%" in tbl
-        assert "L2" in tbl
-        assert "fc1 (linear, memory-bound)" in tbl
-        assert "52.3%" in tbl
-        assert "DRAM" in tbl
-    finally:
-        generate_report.select = orig_select
+def test_run_benchmarks_end_to_end(tmp_path):
+    pytest.importorskip("torch")
+    payload = harness.run_benchmarks(
+        suites=["models"],
+        frameworks=["torch"],
+        devices=["cpu"],
+        scale="micro",
+        batches=[1],
+        results_dir=tmp_path,
+        figures=False,
+        **FAST,
+    )
+    assert payload["paths"]["json"] == str(tmp_path / "results.json")
+    assert {p.name for p in tmp_path.iterdir()} >= {"results.json", "results.csv", "REPORT.md"}
+    saved = json.loads((tmp_path / "results.json").read_text())
+    assert saved["schema_version"] == harness.SCHEMA_VERSION
+    assert saved["run"]["complete"] is True
+    assert saved["run"]["git"]["commit"]
+    assert saved["environment"]["packages"]["torch"]
+    assert saved["environment"]["cpu"]["model"]
+    assert saved["hardware"]["cpu"]["peak_flops"] > 0
+    rows = saved["results"]
+    assert len(rows) == 8  # 4 architectures × 1 batch × 2 variants
+    assert all(list(r) == list(FIELDS) for r in rows)
+    assert all(r["status"] == "ok" for r in rows), [r["reason"] for r in rows]
 
 
-def test_legacy_gating_default():
-    """Verify that default architectures exclude legacy recurrent models."""
-    archs = collect_data.get_benchmarked_architectures(include_legacy=False)
-    assert "RNN" not in archs
-    assert "LSTM" not in archs
-    assert "Transformer" in archs
-
-
-def test_legacy_gating_enabled():
-    """Verify that specifying include_legacy adds recurrent models."""
-    archs = collect_data.get_benchmarked_architectures(include_legacy=True)
-    assert "RNN" in archs
-    assert "LSTM" in archs
-    assert "Transformer" in archs
+def test_a_case_the_suite_forgot_still_gets_a_row(monkeypatch, tmp_path):
+    case = Case("models", "torch", "cpu", "FF DNN", "eager", 1)
+    monkeypatch.setattr(
+        harness, "_run_worker", _fake_worker([{"type": "plan", "case": case.to_dict()}], 0)
+    )
+    (row,), _ = harness.run_group("models", "torch", "cpu", RunConfig(), _payload(), tmp_path)
+    assert row["status"] == "error" and "no result" in row["reason"]

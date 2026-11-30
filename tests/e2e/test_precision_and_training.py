@@ -1,19 +1,18 @@
 """End-to-End Tests for Multi-Precision Sweeps (#20) & Training Workloads (#21).
 
 Covers:
-- CLI flags --precision [fp32|fp16|bf16|int8] and --mode [inference|train_step|backward_only].
+- CLI flags --precision [fp32|fp16|bf16] and --mode [inference|train_step|backward_only].
 - Propagation of datatype byte widths (4B, 2B, 2B, 1B) into Operation and CostEstimate.
 - Inverse arithmetic intensity scaling: doubling AI for FP16/BF16, quadrupling for INT8.
 - Precision-aware hardware detection and peak compute scaling.
 - Training workload compute accounting: 3x forward FLOPs for train_step, 2x for backward_only.
 - AdamW optimizer step DRAM traffic modeling (7P bytes per parameter).
 - Static training memory modeling and validation against training_minimum_bytes.
-- BenchRecord schema extensions for precision and training phases.
+- Result schema columns for precision and training phases.
 """
 
 from __future__ import annotations
 
-import argparse
 import sys
 from pathlib import Path
 
@@ -25,10 +24,10 @@ from neural_cost.hardware_detect import detect_hardware
 from neural_cost.memory import estimate_memory
 from neural_cost.operations import Operation
 
-# Ensure benchmarks directory is importable
-BENCHMARKS_DIR = Path(__file__).resolve().parent.parent.parent / "benchmarks"
-if str(BENCHMARKS_DIR) not in sys.path:
-    sys.path.insert(0, str(BENCHMARKS_DIR))
+# Ensure the repository root (for the benchmarks package) is importable
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 
 # ---------------------------------------------------------------------------
@@ -39,36 +38,25 @@ if str(BENCHMARKS_DIR) not in sys.path:
 class TestMultiPrecisionCLI:
     """Validate CLI support for multi-precision sweeps."""
 
-    def test_collect_data_precision_cli_argument(self):
-        """collect_data.py must support --precision [fp32|fp16|bf16|int8] with default fp32."""
-        import collect_data
+    def test_run_precision_cli_argument(self):
+        """run.py supports --precision [fp32|fp16|bf16], default fp32."""
+        from benchmarks.run import build_parser
 
-        if hasattr(collect_data, "build_parser"):
-            parser = collect_data.build_parser()
-            actions = {action.dest: action for action in parser._actions}
-            assert "precision" in actions, "CLI parser must contain --precision action"
-            prec_action = actions["precision"]
-            assert prec_action.default == "fp32"
-            assert set(prec_action.choices) == {"fp32", "fp16", "bf16", "int8"}
+        parser = build_parser()
+        actions = {action.dest: action for action in parser._actions}
+        assert actions["precision"].default == "fp32"
+        assert set(actions["precision"].choices) == {"fp32", "fp16", "bf16"}
+        for p in ["fp32", "fp16", "bf16"]:
+            assert parser.parse_args(["--precision", p]).precision == p
 
-            # Test valid CLI inputs
-            for p in ["fp32", "fp16", "bf16", "int8"]:
-                args = parser.parse_args(["--precision", p])
-                assert args.precision == p
-        else:
-            source = Path(collect_data.__file__).read_text()
-            assert "--precision" in source, "benchmarks/collect_data.py must implement --precision"
+    def test_run_rejects_unsupported_precision(self):
+        """run.py rejects precisions no framework implements."""
+        from benchmarks.run import build_parser
 
-    def test_collect_data_rejects_unsupported_precision(self):
-        """collect_data CLI must reject invalid precisions with error."""
-        import collect_data
-
-        if hasattr(collect_data, "build_parser"):
-            parser = collect_data.build_parser()
+        parser = build_parser()
+        for bad in ("fp64", "int4", "int8"):
             with pytest.raises(SystemExit):
-                parser.parse_args(["--precision", "fp64"])
-            with pytest.raises(SystemExit):
-                parser.parse_args(["--precision", "int4"])
+                parser.parse_args(["--precision", bad])
 
 
 # ---------------------------------------------------------------------------
@@ -202,31 +190,23 @@ class TestPrecisionAwareHardwareDetection:
 class TestTrainingWorkloadCLIAndCompute:
     """Validate CLI support for training modes and compute accounting."""
 
-    def test_collect_data_mode_cli_argument(self):
-        """collect_data.py must expose --mode [inference|train_step|backward_only] defaulting to inference."""
-        import collect_data
+    def test_run_mode_cli_argument(self):
+        """run.py exposes --mode [inference|train_step|backward_only], default inference."""
+        from benchmarks.run import build_parser
 
-        if hasattr(collect_data, "build_parser"):
-            parser = collect_data.build_parser()
-            actions = {action.dest: action for action in parser._actions}
-            assert "mode" in actions, "CLI parser must support --mode"
-            mode_action = actions["mode"]
-            assert mode_action.default == "inference"
-            assert set(mode_action.choices) == {"inference", "train_step", "backward_only"}
-        else:
-            source = Path(collect_data.__file__).read_text()
-            assert "--mode" in source, "benchmarks/collect_data.py must implement --mode"
+        actions = {action.dest: action for action in build_parser()._actions}
+        assert actions["mode"].default == "inference"
+        assert set(actions["mode"].choices) == {"inference", "train_step", "backward_only"}
 
-    def test_collect_data_rejects_invalid_mode(self):
-        """CLI parser must reject invalid execution modes."""
-        import collect_data
+    def test_run_rejects_invalid_mode(self):
+        """run.py rejects invalid execution modes."""
+        from benchmarks.run import build_parser
 
-        if hasattr(collect_data, "build_parser"):
-            parser = collect_data.build_parser()
-            with pytest.raises(SystemExit):
-                parser.parse_args(["--mode", "eval"])
-            with pytest.raises(SystemExit):
-                parser.parse_args(["--mode", "train"])
+        parser = build_parser()
+        with pytest.raises(SystemExit):
+            parser.parse_args(["--mode", "eval"])
+        with pytest.raises(SystemExit):
+            parser.parse_args(["--mode", "train"])
 
     def test_training_flop_accounting_ratios(self):
         """Theoretical training work: train_step = 3x forward FLOPs, backward_only = 2x forward FLOPs."""
@@ -241,13 +221,9 @@ class TestTrainingWorkloadCLIAndCompute:
         assert backward_flops == 2.0 * forward_flops
         assert train_step_flops == 3.0 * forward_flops
 
-        import collect_data
+        from benchmarks.suites.models import MODE_FLOP_MULTIPLIER
 
-        # If collect_data defines a helper or scaling factor, verify it
-        if hasattr(collect_data, "get_mode_flops_multiplier"):
-            assert collect_data.get_mode_flops_multiplier("inference") == 1.0
-            assert collect_data.get_mode_flops_multiplier("backward_only") == 2.0
-            assert collect_data.get_mode_flops_multiplier("train_step") == 3.0
+        assert MODE_FLOP_MULTIPLIER == {"inference": 1.0, "backward_only": 2.0, "train_step": 3.0}
 
 
 # ---------------------------------------------------------------------------
@@ -322,25 +298,20 @@ class TestTrainingMemoryAndOptimizerTraffic:
 # ---------------------------------------------------------------------------
 
 
-class TestBenchRecordSchemaExtensions:
-    """Validate BenchRecord schema captures precision, mode, and breakdown metrics."""
+class TestResultSchemaExtensions:
+    """Every result row records its precision and mode."""
 
-    def test_bench_record_contains_precision_and_mode_fields(self):
-        """BenchRecord must include precision and mode attributes."""
-        import collect_data
+    def test_result_contains_precision_and_mode_columns(self):
+        from benchmarks.harness import FIELDS
 
-        assert hasattr(collect_data, "BenchRecord"), "collect_data must define BenchRecord"
-        fields = collect_data.BenchRecord.__dataclass_fields__
+        assert "precision" in FIELDS
+        assert "mode" in FIELDS
 
-        assert "precision" in fields, "BenchRecord must contain 'precision' field"
-        assert "mode" in fields, "BenchRecord must contain 'mode' field"
+    def test_result_takes_precision_and_mode_from_the_run(self):
+        from benchmarks.harness import Case, Result, RunConfig
 
-    def test_bench_record_defaults_backwards_compatible(self):
-        """Default values in BenchRecord must be precision='fp32' and mode='inference'."""
-        import collect_data
-
-        fields = collect_data.BenchRecord.__dataclass_fields__
-        if "precision" in fields:
-            assert fields["precision"].default in ("fp32", argparse.SUPPRESS, None)
-        if "mode" in fields:
-            assert fields["mode"].default in ("inference", argparse.SUPPRESS, None)
+        case = Case("models", "torch", "cpu", "FF DNN", "eager", 4)
+        row = Result.for_case(case, RunConfig())
+        assert (row.precision, row.mode) == ("fp32", "inference")
+        row = Result.for_case(case, RunConfig(precision="bf16", mode="train_step"))
+        assert (row.precision, row.mode) == ("bf16", "train_step")

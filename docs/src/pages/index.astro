@@ -138,7 +138,7 @@ attribution = <span class="f">attribute_gap</span>(
         <div class="section-head reveal">
           <p class="kicker">Published validation</p>
           <h2>Out-of-sample error, on real hardware.</h2>
-          <p><code>benchmarks/validate.py</code> runs a grid of MLP, CNN, LSTM and Transformer workloads on every installed backend and scores three predictors: zero-shot (microbenchmark calibration only), op-replay (each op timed alone, then composed) and a leave-one-out 4-parameter fit.</p>
+          <p>The <code>validation</code> benchmark suite runs a grid of MLP, CNN, LSTM and Transformer workloads on every installed backend and scores three predictors: zero-shot (microbenchmark calibration only), op-replay (each op timed alone, then composed) and a leave-one-out 4-parameter fit.</p>
         </div>
         <div class="stats reveal">
           <div class="stat"><b>0 / 95</b><span>lower-bound violations</span></div>
@@ -168,7 +168,7 @@ attribution = <span class="f">attribute_gap</span>(
             </tbody>
           </table>
         </div>
-        <p class="note reveal">Most of the remaining error is eager-LSTM decomposition and composition effects that only appear when ops run together, which is what the <code>residual</code> component isolates. Every per-workload number is in <a href="https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/VALIDATION_REPORT.md">VALIDATION_REPORT.md</a>. Run it on your own hardware with <code>python benchmarks/validate.py</code>.</p>
+        <p class="note reveal">Most of the remaining error is eager-LSTM decomposition and composition effects that only appear when ops run together, which is what the <code>residual</code> component isolates. Every per-workload number is in <a href="https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/VALIDATION_REPORT.md">VALIDATION_REPORT.md</a>. Run it on your own hardware with <code>python benchmarks/run.py --suites validation</code>.</p>
       </div>
     </section>
 
