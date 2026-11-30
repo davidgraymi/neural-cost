@@ -43,6 +43,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0 # full history, to check the ref below
+      # The github-pages environment checks the branch this workflow runs on, not the
+      # ref it builds, so a deploy could otherwise publish an unreviewed branch. Only
+      # deploy commits already on main (release tags and merged docs fixes are).
+      - name: Check the ref is on main
+        if: github.event_name != 'pull_request'
+        env:
+          REF: ${{ inputs.ref || github.sha }}
+        run: |
+          git fetch --quiet origin main
+          git merge-base --is-ancestor HEAD FETCH_HEAD \
+            || { echo "::error::$REF is not on main; refusing to deploy it"; exit 1; }
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -55,7 +67,7 @@ jobs:
           path: docs/dist
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
