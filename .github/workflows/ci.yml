@@ -79,6 +79,14 @@ jobs:
       - name: CLI smoke test
         run: uv run neural-cost llm moe --json
 
+  test-package:
+    # Test the built wheel and sdist, not src/, so packaging mistakes fail the PR that
+    # makes them. publish.yml runs the same workflow on each release before uploading.
+    name: Test the built package
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test-package.yml
+
   benchmark-smoke:
     # One command runs every benchmark suite on any OS: prove it on all three.
     # Tiny models and few repeats: this checks the harness, not the numbers.

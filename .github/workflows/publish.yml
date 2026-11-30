@@ -11,14 +11,17 @@ name: Publish
 #   build ── test-dist ── publish ─┬─ docs
 #                                  └─ validate
 #
-# test-dist tests the built wheel, not the source tree, and must pass before anything
-# reaches PyPI: packaging mistakes are the one thing PR CI cannot catch. validate runs
-# the benchmark lower-bound check against the same wheel afterwards, as a report. It
-# does not gate the upload because CI already runs that check on every PR, and its
-# timings on shared runners are noisy enough to fail a good release. The docs site
-# deploys only after PyPI has the release, so the website never describes an
-# unreleased version. To redeploy the
-# docs between releases, run the Pages workflow by hand (Actions > Pages > Run workflow).
+# test-dist tests the built wheel and sdist, not the source tree, and must pass
+# before anything reaches PyPI. CI runs the same check (test-package.yml) on every
+# PR; here it runs again on the exact files being uploaded.
+#
+# validate runs the benchmark lower-bound check against the same wheel afterwards,
+# as a report. It does not gate the upload because CI already runs that check on
+# every PR, and its timings on shared runners are noisy enough to fail a good release.
+#
+# The docs site deploys only after PyPI has the release, so the website never
+# describes an unreleased version. To redeploy the docs between releases, run the
+# Pages workflow by hand (Actions > Pages > Run workflow).
 #
 # This file must stay named publish.yml: PyPI trusted publishing is bound to it and to
 # the "pypi" environment.
@@ -84,69 +87,14 @@ jobs:
           path: dist/
 
   test-dist:
-    # Run the test suite against the installed wheel, with src/ deleted so nothing can
-    # import the source tree instead, on the oldest and newest supported Python. Only
-    # core dependencies: CI already covers the framework adapters on every commit, and
-    # the validate job exercises torch and jax against this same wheel after publishing.
-    name: Test the built package (Python ${{ matrix.python-version }})
+    # The same check CI runs on every PR (test-package.yml), here against the exact
+    # files about to be uploaded. Gates the PyPI upload.
+    name: Test the built package
     needs: [release-please, build]
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.11', '3.14']
-    env:
-      TAG: ${{ needs.release-please.outputs.tag_name }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
-
-      - uses: actions/download-artifact@v7
-        with:
-          name: dist
-          path: dist/
-
-      - uses: astral-sh/setup-uv@v10.4.0
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install the wheel (not the source tree)
-        run: |
-          rm -rf src
-          uv venv .venv
-          uv pip install --python .venv "$(ls dist/*.whl)[dev]"
-          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-
-      - name: Check the installed package is the release
-        run: |
-          python - <<'EOF'
-          import os, neural_cost
-          path = neural_cost.__file__
-          assert "site-packages" in path, f"imported from {path}, not the wheel"
-          assert neural_cost.__version__ == os.environ["TAG"].removeprefix("v"), neural_cost.__version__
-          print("neural_cost", neural_cost.__version__, "from", path)
-          EOF
-          neural-cost --version
-
-      - name: Run tests
-        # test_format_script.py checks the repo's formatter against src/, which is
-        # deliberately gone here; it tests dev tooling, not the package.
-        run: python -m pytest tests/ -q -rs --ignore=tests/test_format_script.py
-
-      - name: CLI smoke test (wheel)
-        run: |
-          neural-cost --help
-          neural-cost-compare --help
-          neural-cost skill | head -n 5 | grep -q '^name: neural-cost'
-          neural-cost llm moe --json
-
-      - name: Install and smoke-test the sdist
-        run: |
-          uv venv .venv-sdist
-          uv pip install --python .venv-sdist dist/*.tar.gz
-          .venv-sdist/bin/neural-cost --version
-          .venv-sdist/bin/neural-cost skill | head -n 5 | grep -q '^name: neural-cost'
+    uses: ./.github/workflows/test-package.yml
+    with:
+      ref: ${{ needs.release-please.outputs.tag_name }}
+      dist-artifact: dist
 
   validate:
     # Roofline lower-bound validation against the published wheel. A report, not a gate.
