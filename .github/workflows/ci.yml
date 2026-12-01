@@ -5,6 +5,13 @@ on:
   push:
     branches: [main]
 
+# A new push to a PR replaces its previous run, so cancel that run rather than let it
+# hold runners (macOS runners especially: the account gets only 5 at a time, and
+# queueing for them was the slowest part of CI). Runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -24,21 +31,24 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Ubuntu covers every supported Python on every run. macOS runners are scarce
+      # (5 at a time) and macOS bugs rarely depend on the Python version, so PRs test
+      # one macOS version and pushes to main test all three.
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        python-version: ['3.11', '3.12', '3.14']
-        exclude:
-          - python-version: '3.14'
-            os: ubuntu-latest
-          - python-version: '3.14'
-            os: macos-latest
-        include:
-          - os: ubuntu-latest
-            python-version: '3.14'
-            skip_tensorflow: 'true'
-          - os: macos-latest
-            python-version: '3.14'
-            skip_tensorflow: 'true'
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[
+            {"os": "ubuntu-latest", "python-version": "3.11"},
+            {"os": "ubuntu-latest", "python-version": "3.12"},
+            {"os": "ubuntu-latest", "python-version": "3.14", "skip_tensorflow": "true"},
+            {"os": "macos-latest", "python-version": "3.12"}
+          ]' || '[
+            {"os": "ubuntu-latest", "python-version": "3.11"},
+            {"os": "ubuntu-latest", "python-version": "3.12"},
+            {"os": "ubuntu-latest", "python-version": "3.14", "skip_tensorflow": "true"},
+            {"os": "macos-latest", "python-version": "3.11"},
+            {"os": "macos-latest", "python-version": "3.12"},
+            {"os": "macos-latest", "python-version": "3.14", "skip_tensorflow": "true"}
+          ]') }}
 
     steps:
       - uses: actions/checkout@v7
@@ -92,6 +102,8 @@ jobs:
   benchmark-smoke:
     # One command runs every benchmark suite on any OS: prove it on all three.
     # Tiny models and few repeats: this checks the harness, not the numbers.
+    # macOS runs on pushes to main only, to keep PRs off the scarce macOS runners;
+    # the macOS test job still covers the library on every PR.
     name: Benchmarks run (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     permissions:
@@ -99,7 +111,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+            && '["ubuntu-latest", "windows-latest"]'
+            || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
