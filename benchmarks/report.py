@@ -209,15 +209,40 @@ def _groups(results: list[dict]) -> dict[tuple, tuple[Counter, str | None]]:
     return out
 
 
+def _memory_coverage(results: list[dict]) -> dict[tuple, str]:
+    """(suite, framework, device) → "measured/ok" count of cases with a peak memory."""
+    ok: Counter = Counter()
+    measured: Counter = Counter()
+    for r in results:
+        if r["workload"] == "*" or r["status"] != "ok":
+            continue
+        key = (r["suite"], r["framework"], r["device"])
+        ok[key] += 1
+        measured[key] += r.get("peak_allocated_bytes") is not None
+    return {key: f"{measured[key]}/{ok[key]}" for key in ok}
+
+
 def _coverage(results: list[dict]) -> str:
+    memory = _memory_coverage(results)
     rows = [
         [suite, FRAMEWORK_LABELS.get(framework, framework), f"`{device}`"]
         + [str(counts[s]) for s in STATUSES]
-        + [reason or ""]
+        + [memory.get((suite, framework, device), "–"), reason or ""]
         for (suite, framework, device), (counts, reason) in _groups(results).items()
     ]
-    return "## Coverage\n\n" + table(
-        ["Suite", "Framework", "Device", *STATUSES, "Note"], rows, "lll" + "r" * len(STATUSES) + "l"
+    note = (
+        "*Peak memory* counts the `ok` cases with a measured `peak_allocated_bytes`."
+        " An empty value in `results.csv` means not measured, not zero."
+    )
+    return (
+        "## Coverage\n\n"
+        + table(
+            ["Suite", "Framework", "Device", *STATUSES, "Peak memory", "Note"],
+            rows,
+            "lll" + "r" * (len(STATUSES) + 1) + "l",
+        )
+        + "\n\n"
+        + note
     )
 
 
@@ -487,7 +512,30 @@ traced (`flops`, `bytes`), and the roofline score against the device spec above:
 `bound_ms` is the time the device could not beat, `roofline_efficiency` is
 bound ÷ measured. `bound_violation` marks a measurement more than 10% faster
 than its lowest valid bound (cache-aware when the working set fits in cache),
-which would falsify the model. Suite-specific values are in `extra`."""
+which would falsify the model. Suite-specific values are in `extra`.
+
+`peak_allocated_bytes` is the most memory the framework's allocator had
+allocated during the timed calls, and `peak_reserved_bytes` what it held from
+the device. Where a backend exposes no such counter the value is empty, not
+zero; the Coverage table counts the cases that have one. How each is measured:
+
+- PyTorch CUDA: the allocator's peak counters, reset after warmup.
+- PyTorch CPU: the high-water mark of the profiler's allocation timeline plus
+  the parameters and inputs live before it.
+- PyTorch MPS: MPS has no peak counter, so the peak is sampled with
+  `torch.mps.current_allocated_memory()` after every op of one extra, untimed
+  call. Memory freed inside a single op is missed, and a compiled function
+  runs eagerly while sampled, so its figure is the eager peak. Reserved is the
+  largest `torch.mps.driver_allocated_memory()` sampled before timing and after
+  each timed sample.
+- JAX: the device allocator's `peak_bytes_in_use` (GPU, TPU, jax-mps). The
+  counter cannot be reset, so it counts only when this case raised it, falling
+  back to XLA's compiled memory plan, which exists only for jitted functions.
+  Eager cases on the CPU (no allocator statistics) therefore have no value, and
+  neither does a jax-mps case smaller than an earlier one in the same worker,
+  as jax-mps gives no compiled plan.
+- TensorFlow: the GPU allocator's peak, reset after warmup. TensorFlow has no
+  CPU allocator statistics, so CPU cases have no value."""
 
 
 #: Hand-written notes kept next to ``results.json`` (diagnoses of anomalies, upstream

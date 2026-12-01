@@ -440,3 +440,29 @@ def test_speculative_target_is_much_larger_than_a_draft_step():
     assert target >= 10 * draft
     target_kv_bytes = 2 * spec["prompt_len"] * llm.EMBED_DIM * 4 * spec["target_layers"]
     assert target_kv_bytes >= 32 * 2**20  # larger than on-chip caches: memory-bound
+
+
+def test_coverage_counts_cases_with_a_measured_peak():
+    from benchmarks import report
+
+    def row(framework, device, peak, status=harness.OK):
+        result = Result.for_case(
+            Case("models", framework, device, "mlp", "eager", 1), RunConfig(), status=status
+        )
+        result.peak_allocated_bytes = peak
+        return result.to_dict()
+
+    rows = [
+        row("torch", "mps", 1_000),
+        row("torch", "mps", None),
+        row("tensorflow", "cpu", None),
+        row("tensorflow", "cpu", None, status=harness.SKIPPED),
+    ]
+    coverage = report._coverage(rows)
+    assert "| models | PyTorch | `mps` | 2 | 0 | 0 | 0 | 1/2 |" in coverage
+    assert "| 0/1 |" in coverage
+    assert "not measured, not zero" in coverage
+    # An empty peak is written as an empty cell, never as 0.
+    csv_rows = harness.to_csv(rows).splitlines()
+    header = csv_rows[0].split(",")
+    assert csv_rows[2].split(",")[header.index("peak_allocated_bytes")] == ""

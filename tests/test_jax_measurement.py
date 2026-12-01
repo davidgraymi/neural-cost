@@ -61,6 +61,49 @@ def test_allocator_peak_reported_when_run_raised_it(monkeypatch):
     assert meas.reserved_memory_bytes is None
 
 
+def test_negative_allocator_counters_are_unknown(monkeypatch):
+    # jax-mps reports counters it does not track as -1; the warmup sets the peak.
+    fn, w, x = _workload()
+    calls = iter(
+        [
+            {"peak_bytes_in_use": 12, "bytes_in_use": -1, "bytes_reserved": -1, "pool_bytes": 12},
+            {
+                "peak_bytes_in_use": 39_845_896,
+                "bytes_in_use": -1,
+                "bytes_reserved": -1,
+                "pool_bytes": 39_845_900,
+            },
+        ]
+    )
+    monkeypatch.setattr(jax_adapter, "_allocator_stats", lambda device: next(calls))
+    meas = JaxAdapter().benchmark(fn, w, x, warmup=1, repeats=2)
+    assert meas.peak_memory_bytes == 39_845_896
+    assert meas.allocated_memory_bytes is None
+    assert meas.reserved_memory_bytes == 39_845_900
+
+
+def test_allocator_snapshot_precedes_warmup(monkeypatch):
+    # The warmup reaches the same peak as the timed calls; a snapshot taken
+    # after it would never see the peak rise.
+    fn, w, x = _workload()
+    ran = []
+
+    def counted(w, x):
+        ran.append(1)
+        return fn(w, x)
+
+    peaks = []
+
+    def stats(device):
+        peaks.append(len(ran))
+        return {"peak_bytes_in_use": 1_000 * len(ran)}
+
+    monkeypatch.setattr(jax_adapter, "_allocator_stats", stats)
+    meas = JaxAdapter().benchmark(counted, w, x, warmup=2, repeats=2)
+    assert peaks[0] == 0
+    assert meas.peak_memory_bytes == 1_000 * len(ran)
+
+
 def test_device_found_from_outputs_when_inputs_are_closed_over():
     w = jnp.ones((32, 32))
     meas = JaxAdapter().benchmark(lambda: w @ w, warmup=1, repeats=2)
