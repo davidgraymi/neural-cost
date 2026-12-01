@@ -69,7 +69,7 @@ every case identically:
 ### Output
 
 ```text
-benchmarks/results/<machine>/<UTC time>-<commit>/     e.g. apple-m3/20261130T152336Z-4192d8f/
+benchmarks/results/<machine>/<UTC time>-<commit>/     e.g. apple-m3/20261130T234313Z-28daa39/
   results.json   run metadata + one row per case
   results.csv    the same rows, one column each (suite-specific values in `extra`, as JSON)
   REPORT.md      the same tables for every run, plus figures/ when matplotlib is installed
@@ -139,6 +139,57 @@ the same grid, variants and timing settings. Device placement (`.to(device)`,
 `jax.device_put`, `tf.device`) and synchronisation (`torch.cuda.synchronize`,
 MPS events, `block_until_ready`) come from the adapters, so the only thing
 that changes between devices is the device.
+
+## Published results
+
+### Apple M3
+
+Run [`20261130T234313Z-28daa39`](https://github.com/davidgraymi/neural-cost/tree/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39)
+([`REPORT.md`](https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39/REPORT.md), [`results.json`](https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39/results.json),
+[`results.csv`](https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39/results.csv), [`figures/`](https://github.com/davidgraymi/neural-cost/tree/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39/figures))
+is a full `python benchmarks/run.py` on an Apple M3 MacBook Pro (8-core CPU,
+10-core GPU, 16 GiB) at neural-cost 0.20.0 (`28daa39`), with torch 2.15.0,
+jax 0.11.2 + jax-mps 0.11.1 and tensorflow 2.21.0. It took 90.5 minutes.
+Every case is fp32 inference, timed as the median of 40 samples after 15
+warm-up runs; `REPORT.md` gives each case's coefficient of variation and p95.
+Batches are 1, 4, 16 and 64 for `models`, 1 for `llm`, and 1–128 for
+`validation`.
+
+Coverage: 275 cases ran, 0 errors, 0 lower-bound violations.
+
+* `models` (PyTorch, JAX, TensorFlow on CPU; PyTorch and JAX on MPS): 128 ran.
+  32 configurations were skipped because their estimated footprint exceeds
+  the memory budget (12.8 GiB CPU, 11.8 GiB MPS), all at batch 16 or 64.
+* `llm` (PyTorch only, CPU and MPS): 52 ran. The suite has no JAX or
+  TensorFlow implementation.
+* `validation`: all 95 ran; see [Validation](../validation/) for the scores.
+* TensorFlow cannot use MPS on macOS (tensorflow-metal is unmaintained), so it
+  ran on the CPU only.
+
+Both devices are scored against the CPU NumPy STREAM triad bandwidth
+(100 GB/s), so roofline efficiencies for memory-bound MPS cases are relative
+to that figure, not a measured GPU bandwidth. Known anomalies in this run,
+each with an open issue:
+
+* PyTorch MoE decode on MPS is about 6× slower than on the CPU (3.53 ms vs
+  0.59 ms eager), from host syncs in the routing loop:
+  [#119](https://github.com/davidgraymi/neural-cost/issues/119).
+* PyTorch ConvNeXt on the CPU slows down 14× from batch 4 to batch 16, and
+  `torch.compile` is 2–3× slower than eager at batch 1 and 4:
+  [#120](https://github.com/davidgraymi/neural-cost/issues/120).
+* TensorFlow-compiled ConvNeXt is about 2× slower than eager on the CPU at
+  batch 4 and above: [#121](https://github.com/davidgraymi/neural-cost/issues/121).
+* Peak memory is recorded as 0 for every MPS and TensorFlow case:
+  [#122](https://github.com/davidgraymi/neural-cost/issues/122).
+* Memory bandwidth is the CPU STREAM figure on both devices instead of
+  being measured per device: [#123](https://github.com/davidgraymi/neural-cost/issues/123).
+* The speculative-decoding kernels are sized so speculation never wins
+  (0.49–0.77× at gamma 4, acceptance 0.7): [#124](https://github.com/davidgraymi/neural-cost/issues/124).
+
+Older Apple M3 reports in `benchmarks/results/apple-m3/` (`BENCHMARK_REPORT.md`,
+`GPU_BENCHMARK_REPORT.md`, `VALIDATION_REPORT.md` and their JSON files) were
+produced by the separate pre-unified scripts with different models and
+settings. They are kept as an archive and are not comparable with this run.
 
 ## Free CUDA runs (Colab or Kaggle)
 

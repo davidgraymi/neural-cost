@@ -248,8 +248,8 @@ dispatch.
 ### 3. Published validation
 
 The `validation` benchmark suite runs a grid of MLP, CNN, LSTM and Transformer
-workloads on every installed backend and writes
-[`VALIDATION_REPORT.md`](benchmarks/results/apple-m3/VALIDATION_REPORT.md). It scores three predictors,
+workloads on every installed backend and writes its scores into the run's
+`REPORT.md` (the per-workload rows are in `results.json` and `results.csv`). It scores three predictors,
 and none of them is ever fit to the workload it predicts:
 
 * **Zero-shot**: microbenchmark calibration only. It never sees a model runtime.
@@ -262,22 +262,38 @@ and none of them is ever fit to the workload it predicts:
 It also checks that the roofline is a valid **lower bound**. Any measurement
 faster than the bound would falsify the model.
 
-Results on an Apple M3 (`VALIDATION_REPORT.md`, 95 workloads, 5 backends; TensorFlow has no calibration, so only the LOO fit applies):
+Results on an Apple M3 MacBook Pro (8-core CPU, 10-core GPU, 16 GiB), run
+[`20261130T234313Z-28daa39`](benchmarks/results/apple-m3/20261130T234313Z-28daa39/) at neural-cost 0.20.0
+([`REPORT.md`](benchmarks/results/apple-m3/20261130T234313Z-28daa39/REPORT.md),
+[`results.json`](benchmarks/results/apple-m3/20261130T234313Z-28daa39/results.json),
+[`results.csv`](benchmarks/results/apple-m3/20261130T234313Z-28daa39/results.csv)). Coverage: all 95 validation
+workloads ran, none skipped or failed (TensorFlow has no MPS backend on macOS,
+so it runs on the CPU only). Batch sizes are 1–128, depending on the workload;
+fp32 inference. Each latency is the median of 40 timed samples after 15
+warm-up runs; the spread column is the range of the per-workload coefficient of
+variation over those 40 samples. TensorFlow has no calibration, so only the
+LOO fit applies.
 
-| Backend | Bound violations | Zero-shot MAPE (median) | Op-replay MAPE (median) | LOO fit MAPE (median) | Rank corr. (best predictor) |
-|---|---:|---:|---:|---:|---:|
-| PyTorch eager, CPU | 0 / 23 | 63% (68%) | **25% (18%)** | 51% (52%) | 0.987 |
-| PyTorch eager, MPS | 0 / 23 | 29% (20%) | 29% (14%) | **21% (12%)** | 0.936 |
-| JAX jit, CPU | 0 / 13 | 63% (76%) | n/a | **5% (2%)** | 0.995 |
-| JAX jit, MPS | 0 / 13 | 26% (20%) | n/a | **21% (16%)** | 0.951 |
-| TensorFlow graph, CPU | 0 / 23 | n/a | n/a | **22% (22%)** | 0.954 |
+| Backend | Workloads | Bound violations | Timing CV | Zero-shot MAPE (median) | Op-replay MAPE (median) | LOO fit MAPE (median) | Rank corr. (best predictor) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| PyTorch eager, CPU | 23 | 0 | 0.2–3.1% | 62% (67%) | **24% (17%)** | 51% (52%) | 0.987 |
+| PyTorch eager, MPS | 23 | 0 | 0.6–4.3% | 64% (20%) | 57% (16%) | **41% (24%)** | 0.945 |
+| JAX jit, CPU | 13 | 0 | 0.5–6.8% | **45% (29%)** | n/a | 67% (40%) | 0.989 |
+| JAX jit, MPS | 13 | 0 | 0.5–11.9% | 20% (13%) | n/a | **18% (15%)** | 0.956 |
+| TensorFlow graph, CPU | 23 | 0 | 0.4–4.4% | n/a | n/a | **22% (22%)** | 0.954 |
 
-What this shows, and what it doesn't. The bound was never violated, and both
-bound and predictions rank workloads correctly (Spearman ρ 0.89–0.995). The
-best predictor still has a typical (median) error of 2–22%. Most of what remains is the eager-LSTM
-decomposition and composition effects that only appear when ops run together.
-That is exactly what the `residual` component isolates. The report contains
-every per-workload number. Run it on your hardware with:
+What this shows, and what it doesn't. The bound was never violated in the 95
+workloads, and it is far from tight: across all 95, the median workload runs at
+7–24% of the roofline, depending on the backend. The best predictor ranks
+workloads correctly (Spearman ρ 0.945–0.989), but its error is still large:
+a mean absolute error of 18–45% and a median of 15–29%. On MPS the means sit
+well above the medians because a few workloads are predicted badly; op-replay
+on PyTorch MPS, for example, has a 16% median error and a 57% mean. Composition
+effects that only appear when ops run together are what the `residual`
+component isolates. The report contains every per-workload number. The
+archived `apple-m3/VALIDATION_REPORT.md` ran older code with different
+settings, so its numbers are not comparable with these. Run it on your
+hardware with:
 
 ```bash
 python benchmarks/run.py --suites validation
@@ -1269,7 +1285,8 @@ embedding lookup, multi-head attention, and common elementwise inference graphs,
 alongside `softmax`, `layernorm`, `batchnorm`, and `pooling`.  Recurrent layers
 (RNN, GRU, LSTM) are modelled as one input→hidden GEMM over all timesteps plus
 T sequential hidden→hidden GEMMs.  The published validation covers single-device
-eager PyTorch (CPU, MPS) and jitted JAX on one Apple M3; CUDA results come from
+eager PyTorch (CPU, MPS), jitted JAX (CPU, MPS) and graph-mode TensorFlow (CPU)
+on one Apple M3; CUDA results come from
 running `python benchmarks/run.py --suites validation` on such a machine, and the analytical
 LLM-serving and distributed models (MoE, paged attention, continuous batching,
 3D parallelism) are not yet validated against measured systems.  Static training storage includes gradients
