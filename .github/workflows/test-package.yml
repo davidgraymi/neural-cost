@@ -44,6 +44,9 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: ${{ matrix.python-version }}
+          # Same cache policy as ci.yml: name the dependency set, save only on main.
+          cache-suffix: dev
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Download the built package
         if: inputs.dist-artifact != ''

@@ -12,6 +12,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# uv cache policy. The cache key covers OS, Python and uv.lock but not the extras a
+# job installs, so each setup-uv step names its dependency set in `cache-suffix`;
+# otherwise the first job to finish saves a cache that is missing what the others
+# need. Only main saves caches (PRs restore main's), which keeps the repository
+# under its 10 GB cache limit. Linux jobs with torch never save: torch pulls the
+# CUDA libraries there, about 3 GB per cache, and Linux runners aren't scarce.
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -20,6 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          cache-suffix: dev
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Check code formatting and linting
         run: uv run --extra dev python scripts/format.py --check
       - name: Type check
@@ -56,6 +66,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: ${{ matrix.python-version }}
+          cache-suffix: ${{ matrix.skip_tensorflow == 'true' && 'torch-jax' || 'torch-jax-tf' }}
+          save-cache: ${{ github.ref == 'refs/heads/main' && runner.os != 'Linux' }}
 
       - name: Install dependencies (with TensorFlow)
         if: matrix.skip_tensorflow != 'true'
@@ -81,6 +93,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: '3.12'
+          cache-suffix: dev
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install core + test tools only
         run: uv sync --extra dev
@@ -123,6 +137,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: '3.12'
+          cache-suffix: torch-jax
+          save-cache: ${{ github.ref == 'refs/heads/main' && runner.os != 'Linux' }}
 
       - name: Install dependencies
         run: uv sync --extra dev --extra torch --extra jax
