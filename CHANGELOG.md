@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The file is maintained 
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/); do not edit it by hand.
 
+## [0.21.1](https://github.com/davidgraymi/neural-cost/compare/v0.21.0...v0.21.1) (2026-12-01)
+
+
+### Documentation
+
+* cite the unified-runner Apple M3 results ([#129](https://github.com/davidgraymi/neural-cost/issues/129)) ([4dfeb59](https://github.com/davidgraymi/neural-cost/commit/4dfeb59a0e505685a8a89b0d44ea68989a96c3d1))
+* point the Documentation links at the docs website ([#125](https://github.com/davidgraymi/neural-cost/issues/125)) ([6c085bd](https://github.com/davidgraymi/neural-cost/commit/6c085bdd79531cee30a5fab6d0e08aca0a6da78d))
+
 ## [0.21.0](https://github.com/davidgraymi/neural-cost/compare/v0.20.0...v0.21.0) (2026-11-30)
 
 
