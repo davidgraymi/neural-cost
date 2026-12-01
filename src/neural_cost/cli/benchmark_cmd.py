@@ -131,7 +131,7 @@ def run_benchmark(args: argparse.Namespace) -> int:
 
     if args.arch == "stream":
         _, triad_det = detect_hardware(bandwidth_benchmark_mb=128, benchmark_memory=True)
-        res = {
+        res: dict[str, Any] = {
             "workload": "STREAM Triad Memory Bandwidth",
             "measured_bandwidth_gb_s": triad_det.measured_bandwidth_gb_s,
             "device": hw.device_name,
@@ -244,6 +244,8 @@ def run_benchmark(args: argparse.Namespace) -> int:
     k = args.in_features
     n = args.out_features
 
+    model: Any
+    inputs: tuple[Any, ...]
     if fw == "torch":
         import torch
 
@@ -254,9 +256,10 @@ def run_benchmark(args: argparse.Namespace) -> int:
 
         weight = jnp.ones((k, n))
 
-        def model(x: Any, w: Any = weight) -> Any:
+        def matmul(x: Any, w: Any = weight) -> Any:
             return jnp.matmul(x, w)
 
+        model = matmul
         inputs = (jnp.ones((b, k)), weight)
     else:
         import tensorflow as tf

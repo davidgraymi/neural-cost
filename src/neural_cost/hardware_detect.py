@@ -477,10 +477,10 @@ _WINDOWS_CPU_FEATURES: tuple[tuple[int, tuple[str, ...]], ...] = (
 
 def _windows_registry_cpu() -> tuple[str | None, float | None]:
     """(model name, clock in Hz) of CPU 0 from the Windows registry, or Nones."""
-    try:
-        import winreg
-    except ImportError:
+    if sys.platform != "win32":
         return None, None
+    import winreg
+
     try:
         with winreg.OpenKey(
             winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
@@ -498,6 +498,8 @@ def _windows_registry_cpu() -> tuple[str | None, float | None]:
 def _windows_cpu_flags(is_present: Any = None) -> set[str]:
     """SIMD flags (in /proc/cpuinfo spelling) that Windows reports for this CPU."""
     if is_present is None:
+        if sys.platform != "win32":
+            return set()
         import ctypes
 
         is_present = ctypes.windll.kernel32.IsProcessorFeaturePresent
