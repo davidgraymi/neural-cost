@@ -15,7 +15,7 @@ from math import ceil, prod
 from time import perf_counter_ns
 from typing import Any
 
-from ..operations import Operation
+from ..operations import Operation, int_attr
 
 
 def make_sync(torch: Any, device: Any) -> Callable[[], None]:
@@ -70,7 +70,7 @@ def _conv_builder(torch: Any, op: Operation, rand: Callable[..., Any]) -> Callab
     dims = len(output) - 2
     if len(data) != dims + 2 or len(kernel) != dims + 2:
         return None
-    groups = int(op.attrs.get("groups", 1))
+    groups = int_attr(op, "groups", 1)
     taps = kernel[2:]
     x = rand(data)
     if op.attrs.get("transposed"):
@@ -113,7 +113,7 @@ def _builder(torch: Any, op: Operation, device: Any) -> Callable[[], Any] | None
     if kind == "linear" and len(op.inputs) >= 2 and len(op.inputs[1]) == 2:
         x, (k, n) = rand(op.inputs[0]), op.inputs[1]
         weight = rand((n, k))
-        has_bias = int(attrs.get("parameter_bytes", 0)) > k * n * op.dtype_bytes
+        has_bias = int_attr(op, "parameter_bytes", 0) > k * n * op.dtype_bytes
         bias = rand((n,)) if has_bias else None
         return lambda: functional.linear(x, weight, bias)
     if kind == "matmul" and len(op.inputs) >= 2:
@@ -144,7 +144,7 @@ def _builder(torch: Any, op: Operation, device: Any) -> Callable[[], Any] | None
         return lambda: functional.batch_norm(x, mean, var, training=False)
     if kind == "embedding" and op.inputs:
         dim = op.output[-1]
-        vocab = max(1, int(attrs.get("parameter_bytes", 0)) // (dim * op.dtype_bytes))
+        vocab = max(1, int_attr(op, "parameter_bytes", 0) // (dim * op.dtype_bytes))
         indices = torch.randint(0, vocab, op.inputs[0], device=device)
         table = rand((vocab, dim))
         return lambda: functional.embedding(indices, table)
@@ -155,21 +155,21 @@ def _builder(torch: Any, op: Operation, device: Any) -> Callable[[], Any] | None
         pool = getattr(functional, f"adaptive_avg_pool{dims}d")
         return lambda: pool(x, size)
     if kind == "attention" and len(op.output) >= 2:
-        num_heads = int(attrs.get("num_heads", 1))
+        num_heads = int_attr(op, "num_heads", 1)
         if len(op.output) >= 4:
             b, heads = op.output[0], num_heads
-            t = int(attrs.get("seq_len", op.output[2]))
-            hd = int(attrs.get("head_dim", op.output[3]))
+            t = int_attr(op, "seq_len", op.output[2])
+            hd = int_attr(op, "head_dim", op.output[3])
             d = heads * hd
         else:
             d = op.output[-1]
-            t = int(attrs.get("seq_len", op.output[-2]))
+            t = int_attr(op, "seq_len", op.output[-2])
             b = max(1, prod(op.output[:-1]) // t)
             heads = num_heads
-            hd = int(attrs.get("head_dim", d // max(heads, 1)))
+            hd = int_attr(op, "head_dim", d // max(heads, 1))
         q = rand((b, heads, t, hd))
         sdpa = functional.scaled_dot_product_attention
-        s_len = int(attrs.get("kv_len", t))
+        s_len = int_attr(op, "kv_len", t)
         mask_kwargs: dict[str, Any] = {}
         if attrs.get("causal"):
             q_offset = attrs.get("q_offset")
@@ -177,17 +177,17 @@ def _builder(torch: Any, op: Operation, device: Any) -> Callable[[], Any] | None
             if window is None and (s_len == t or q_offset == 0):
                 mask_kwargs["is_causal"] = True
             else:
-                offset = s_len - t if q_offset is None else int(q_offset)
+                offset = s_len - t if q_offset is None else int_attr(op, "q_offset")
                 pos = torch.arange(t, device=device)[:, None] + offset
                 key = torch.arange(s_len, device=device)[None, :]
                 allowed = key <= pos
                 if window is not None:
-                    allowed &= key > pos - int(window)
+                    allowed &= key > pos - int_attr(op, "window")
                 mask_kwargs["attn_mask"] = allowed
         if not bool(attrs.get("include_projections", True)):
             kv = q if s_len == t else rand((b, heads, s_len, hd))
             return lambda: sdpa(q, kv, kv, **mask_kwargs)
-        proj = int(attrs.get("proj_dim", d))
+        proj = int_attr(op, "proj_dim", d)
         x = rand((b, t, d))
         w_in, w_out = rand((3 * proj, d)), rand((d, proj))
         x_kv = rand((b, s_len, d)) if s_len != t else None
@@ -253,6 +253,6 @@ def replay_operations(
                 except (RuntimeError, ValueError, TypeError):
                     cache[key] = None
             seconds = cache[key]
-            repeat = int(op.attrs.get("repeat", 1))
+            repeat = int_attr(op, "repeat", 1)
             results.append(seconds * repeat if seconds is not None else None)
     return results

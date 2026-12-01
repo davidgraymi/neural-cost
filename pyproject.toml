@@ -119,22 +119,6 @@ warn_redundant_casts = true
 # (new modules, new error codes) is checked. Fix a module, then delete its entry; mypy
 # does not flag a stale entry, so remove codes as soon as they stop appearing.
 [[tool.mypy.overrides]]
-module = "neural_cost.adapters._torch_replay"
-disable_error_code = ["arg-type"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.adapters.jax"
-disable_error_code = ["arg-type"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.adapters.tensorflow"
-disable_error_code = ["arg-type", "assignment", "attr-defined"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.adapters.torch"
-disable_error_code = ["arg-type", "assignment", "attr-defined", "no-redef"]
-
-[[tool.mypy.overrides]]
 module = "neural_cost.analysis"
 disable_error_code = ["assignment", "operator"]
 

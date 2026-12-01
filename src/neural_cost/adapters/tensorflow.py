@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from statistics import median
 from typing import Any
 
-from ..operations import Operation
+from ..operations import Operation, OperationKind
 from ..profiler import Measurement
 from ..xspace import warn_no_device_time as _warn_no_device_time
 from .base import FrameworkAdapter
@@ -34,7 +34,7 @@ def _parameter_count(layer: Any) -> int:
     return total
 
 
-def _layer_types(tf: Any, *names: str) -> tuple[type, ...]:
+def _layer_types(tf: Any, *names: str) -> tuple[type[Any], ...]:
     """Keras layer classes by name, skipping ones this Keras version lacks."""
     layers = tf.keras.layers
     return tuple(getattr(layers, name) for name in names if hasattr(layers, name))
@@ -73,7 +73,7 @@ def _keras_conv_operations(
         parameter_count: int,
         **attrs: Any,
     ) -> Operation:
-        kind = "conv2d" if rank == 2 and not attrs.get("transposed") else "conv"
+        kind: OperationKind = "conv2d" if rank == 2 and not attrs.get("transposed") else "conv"
         return Operation(
             name,
             kind,
@@ -224,28 +224,26 @@ class TensorFlowAdapter(FrameworkAdapter):
             *(f"Global{kind}Pooling{dims}D" for kind in ("Max", "Average") for dims in (1, 2, 3)),
         )
 
+        tracked_types: tuple[type[Any], ...] = (
+            tf.keras.layers.Dense,
+            *conv_types,
+            *window_pool_types,
+            *global_pool_types,
+            tf.keras.layers.Activation,
+            tf.keras.layers.ReLU,
+            tf.keras.layers.LeakyReLU,
+            tf.keras.layers.ELU,
+            tf.keras.layers.Softmax,
+            tf.keras.layers.BatchNormalization,
+            tf.keras.layers.LayerNormalization,
+            tf.keras.layers.Embedding,
+            tf.keras.layers.LSTM,
+            tf.keras.layers.GRU,
+            tf.keras.layers.SimpleRNN,
+            tf.keras.layers.MultiHeadAttention,
+        )
         for layer in layers:
-            if not isinstance(
-                layer,
-                (
-                    tf.keras.layers.Dense,
-                    *conv_types,
-                    *window_pool_types,
-                    *global_pool_types,
-                    tf.keras.layers.Activation,
-                    tf.keras.layers.ReLU,
-                    tf.keras.layers.LeakyReLU,
-                    tf.keras.layers.ELU,
-                    tf.keras.layers.Softmax,
-                    tf.keras.layers.BatchNormalization,
-                    tf.keras.layers.LayerNormalization,
-                    tf.keras.layers.Embedding,
-                    tf.keras.layers.LSTM,
-                    tf.keras.layers.GRU,
-                    tf.keras.layers.SimpleRNN,
-                    tf.keras.layers.MultiHeadAttention,
-                ),
-            ):
+            if not isinstance(layer, tracked_types):
                 continue
             previous_call = layer.call
 
@@ -308,7 +306,7 @@ class TensorFlowAdapter(FrameworkAdapter):
                 elif isinstance(
                     _layer, (tf.keras.layers.BatchNormalization, tf.keras.layers.LayerNormalization)
                 ):
-                    kind = (
+                    kind: OperationKind = (
                         "batchnorm"
                         if isinstance(_layer, tf.keras.layers.BatchNormalization)
                         else "layernorm"
@@ -319,6 +317,8 @@ class TensorFlowAdapter(FrameworkAdapter):
                         attrs["parameter_id"] = id(_layer.gamma)
                     x = shape(inputs)
                     y = shape(output)
+                    in_shape: tuple[int, ...]
+                    out_shape: tuple[int, ...]
                     if len(x) == 4:
                         in_shape = (x[0], x[3], x[1], x[2])
                         out_shape = (y[0], y[3], y[1], y[2])
