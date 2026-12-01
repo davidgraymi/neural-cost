@@ -286,7 +286,7 @@ def benchmark_speculative_decoding(
 ) -> SpeculativeDecodeMetrics:
     import torch
 
-    from neural_cost.estimate import (
+    from neural_cost.estimate.decoding import (
         _acceptance_profile,
         _expected_speculative_tokens,
         _find_breakeven_alpha,

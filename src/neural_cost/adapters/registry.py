@@ -9,8 +9,8 @@ from .base import FrameworkAdapter
 _ADAPTER_MAP: dict[str, tuple[str, str]] = {
     "torch": ("neural_cost.adapters.torch", "TorchAdapter"),
     "pytorch": ("neural_cost.adapters.torch", "TorchAdapter"),
-    "torch-fx": ("neural_cost.adapters.torch", "TorchFxAdapter"),
-    "pytorch-fx": ("neural_cost.adapters.torch", "TorchFxAdapter"),
+    "torch-fx": ("neural_cost.adapters.torch_fx", "TorchFxAdapter"),
+    "pytorch-fx": ("neural_cost.adapters.torch_fx", "TorchFxAdapter"),
     "jax": ("neural_cost.adapters.jax", "JaxAdapter"),
     "tensorflow": ("neural_cost.adapters.tensorflow", "TensorFlowAdapter"),
     "tf": ("neural_cost.adapters.tensorflow", "TensorFlowAdapter"),

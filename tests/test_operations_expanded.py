@@ -118,7 +118,7 @@ class TestOperationsExpanded(unittest.TestCase):
         self.assertEqual(est_sdpa.flops, 1089536)
 
     def test_fusible_consumer_kinds_contains_rmsnorm_and_swiglu(self):
-        from neural_cost.estimate import _FUSIBLE_CONSUMER_KINDS
+        from neural_cost.estimate.core import _FUSIBLE_CONSUMER_KINDS
 
         self.assertIn("rmsnorm", _FUSIBLE_CONSUMER_KINDS)
         self.assertIn("swiglu", _FUSIBLE_CONSUMER_KINDS)

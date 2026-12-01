@@ -547,7 +547,7 @@ def analyze_speculative_decoding(
     per-position conditional acceptance probabilities; ``acceptance_rate`` on the
     result is the scalar alpha with the same expected tokens per cycle.
     """
-    from .estimate import (
+    from .estimate.decoding import (
         _acceptance_profile,
         _expected_speculative_tokens,
         _find_breakeven_alpha,

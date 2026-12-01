@@ -406,7 +406,7 @@ def benchmark_speculative_decoding(
 
     spec_step_ms = draft_ms + verify_ms
 
-    from neural_cost.estimate import _expected_speculative_tokens, _find_breakeven_alpha
+    from neural_cost.estimate.decoding import _expected_speculative_tokens, _find_breakeven_alpha
 
     e_tokens = _expected_speculative_tokens(gamma, acceptance_rate)
     eff_ms_per_token = spec_step_ms / e_tokens if e_tokens > 0 else float("inf")

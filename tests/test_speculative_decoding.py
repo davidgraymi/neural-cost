@@ -8,7 +8,7 @@ from neural_cost import (
     analyze_speculative_decoding,
     estimate_speculative_decoding,
 )
-from neural_cost.estimate import (
+from neural_cost.estimate.decoding import (
     _expected_speculative_tokens,
     _find_breakeven_alpha,
     acceptance_profile_from_lengths,

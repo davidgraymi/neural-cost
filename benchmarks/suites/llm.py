@@ -207,7 +207,7 @@ def _build(ctx: Context, params: dict[str, Any]) -> tuple[Any, tuple, Any, float
 
 def _speculative_summary(ctx: Context, results: list[Result]) -> Summary | None:
     """Speedup of draft-γ-then-verify over plain decoding, per variant."""
-    from neural_cost.estimate import _expected_speculative_tokens, _find_breakeven_alpha
+    from neural_cost.estimate.decoding import _expected_speculative_tokens, _find_breakeven_alpha
 
     gamma, alpha = SPECULATIVE["gamma"], SPECULATIVE["acceptance_rate"]
     metrics: dict[str, Any] = {"gamma": gamma, "acceptance_rate": alpha}
