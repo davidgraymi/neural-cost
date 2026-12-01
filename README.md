@@ -1300,9 +1300,8 @@ make check
 ```
 
 The formatter and linter cover `src`, `tests`, `scripts`, `benchmarks` and `examples`.
-mypy checks `src/neural_cost`. A few modules still carry a baseline of tolerated error
-codes in `pyproject.toml` (`[[tool.mypy.overrides]]`). When you fix a module, delete its
-entry so the fix stays fixed.
+mypy checks all of `src/neural_cost` with no per-module exemptions. Fix type errors rather
+than silencing them; a `# type: ignore[code]` needs a comment saying why.
 
 ## Versioning & Releases
 

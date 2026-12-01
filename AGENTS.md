@@ -29,8 +29,8 @@ workload it covers.
 - The core package must keep **zero mandatory dependencies**. Import torch, jax,
   tensorflow and numpy lazily, and guard tests with `pytest.importorskip`.
 - Format and lint: `uv run --extra dev python scripts/format.py` (CI runs it with `--check`).
-- Type check: `uv run --extra dev mypy` (CI runs it). Don't add modules or error codes to
-  the `[[tool.mypy.overrides]]` baseline in `pyproject.toml`; fix the error instead.
+- Type check: `uv run --extra dev mypy` (CI runs it). `src/neural_cost` has no mypy
+  exemptions; fix type errors instead of adding `[[tool.mypy.overrides]]` or bare ignores.
 - Tests: `uv run --extra dev --extra torch --extra jax python -m pytest tests/`.
 - Benchmarks: `python benchmarks/run.py` (or `make bench`) runs every suite. A new
   benchmark is a suite module in `benchmarks/suites/` that plans cases and times them

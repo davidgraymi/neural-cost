@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from typing import Any
 
 from neural_cost.cli.helpers import format_bytes, format_flops
 from neural_cost.hardware_detect import detect_hardware
@@ -86,7 +87,7 @@ def run_hardware(args: argparse.Namespace) -> int:
             raise
         hw, det = calibration.to_hardware_spec(f"{device} (measured)"), None
 
-    data = {
+    data: dict[str, Any] = {
         "device_name": hw.device_name,
         "device_type": hw.device_type,
         "detection_source": det.source if det else "on-device calibration",

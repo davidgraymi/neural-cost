@@ -115,21 +115,6 @@ warn_unused_ignores = true
 warn_unused_configs = true
 warn_redundant_casts = true
 
-# Baseline: error codes these modules raised when mypy was introduced. Everything else
-# (new modules, new error codes) is checked. Fix a module, then delete its entry; mypy
-# does not flag a stale entry, so remove codes as soon as they stop appearing.
-[[tool.mypy.overrides]]
-module = "neural_cost.cli.benchmark_cmd"
-disable_error_code = ["assignment", "dict-item", "misc"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.cli.hardware_cmd"
-disable_error_code = ["assignment"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.hardware_detect"
-disable_error_code = ["attr-defined"]
-
 [dependency-groups]
 dev = [
     "matplotlib>=3.10.9",
