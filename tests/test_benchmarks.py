@@ -342,3 +342,35 @@ def test_noise_just_under_the_bound_is_not_a_violation():
 
     assert violation(bound * 0.97) is False  # within the STREAM-noise tolerance
     assert violation(bound * 0.5) is True
+
+
+def test_speculative_summary_reports_the_draft_target_ratio():
+    from benchmarks.suites import llm
+
+    gamma = llm.SPECULATIVE["gamma"]
+    ms = {"spec-draft": 0.1 * gamma, "spec-verify": 1.2, "spec-target": 1.0}
+    rows = []
+    for kind, latency in ms.items():
+        row = Result.for_case(
+            Case("llm", "torch", "cpu", f"{kind} L=1024 gamma={gamma}", "eager", 1), RunConfig()
+        )
+        row.latency_median_ms = latency
+        rows.append(row)
+    ctx = Context("torch", "cpu", "cpu", RunConfig(), None)
+    summary = llm._speculative_summary(ctx, rows)
+    assert summary is not None
+    eager = summary.metrics["speculative_decoding"]["eager"]
+    assert eager["draft_target_ratio"] == pytest.approx(0.1)
+    assert eager["speedup"] > 1
+    assert "compiled" not in summary.metrics["speculative_decoding"]
+
+
+def test_speculative_target_is_much_larger_than_a_draft_step():
+    from benchmarks.suites import llm
+
+    spec = llm.SPECULATIVE
+    draft = spec["draft_layers"] * spec["draft_embed_dim"]
+    target = spec["target_layers"] * llm.EMBED_DIM
+    assert target >= 10 * draft
+    target_kv_bytes = 2 * spec["prompt_len"] * llm.EMBED_DIM * 4 * spec["target_layers"]
+    assert target_kv_bytes >= 32 * 2**20  # larger than on-chip caches: memory-bound

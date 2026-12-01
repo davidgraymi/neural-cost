@@ -12,7 +12,10 @@ throughput mean the same thing as in every other suite:
 * ``moe-decode``: one token through a top-2-of-8 mixture-of-experts layer;
 * ``spec-draft`` / ``spec-verify`` / ``spec-target``: the three kernels of a
   speculative decoding step.  The group summary combines them into the
-  expected speedup and break-even acceptance rate.
+  expected speedup and break-even acceptance rate.  The target is a deep,
+  wide model over a long context, so its decode step is memory-bound and
+  much more expensive than a draft step (about 1:30 in KV bytes); with a
+  draft as costly as the target, speculation could never win.
 
 Only the projections-free attention and MoE kernels run, so the FLOP and byte
 counts are exactly what is timed.  PyTorch only.
@@ -42,7 +45,17 @@ NUM_LAYERS = 4
 BLOCK_SIZE = 16
 BATCH = 1
 MOE = {"experts": 8, "top_k": 2, "hidden": 2048}
-SPECULATIVE = {"gamma": 4, "acceptance_rate": 0.7, "draft_embed_dim": 512, "prompt_len": 128}
+SPECULATIVE = {
+    "gamma": 4,
+    "acceptance_rate": 0.7,
+    "prompt_len": 1024,
+    # Target: EMBED_DIM wide, ``target_layers`` deep; its KV cache (64 MiB at
+    # fp32) is larger than any on-chip cache, so a decode step is memory-bound.
+    "target_layers": 8,
+    # Draft: one narrow layer, ~1/32 of the target's KV bytes per step.
+    "draft_layers": 1,
+    "draft_embed_dim": 256,
+}
 PROMPT_LENGTHS = (128, 512, 2048)
 QUICK_PROMPT_LENGTHS = (128, 512)
 
@@ -192,17 +205,22 @@ def _build(ctx: Context, params: dict[str, Any]) -> tuple[Any, tuple, Any, float
             },
         )
     length, gamma = SPECULATIVE["prompt_len"], SPECULATIVE["gamma"]
+    target_layers = SPECULATIVE["target_layers"]
+    target = {"layers": target_layers, "embed_dim": EMBED_DIM}
     if kind == "spec-draft":
-        draft_dim = SPECULATIVE["draft_embed_dim"] // NUM_HEADS
-        fn, args, cost = _attention_calls(device, BATCH, NUM_HEADS, 1, length, draft_dim, gamma)
-        return fn, args, cost, BATCH * gamma, {"gamma": gamma}
+        draft_layers, draft_embed = SPECULATIVE["draft_layers"], SPECULATIVE["draft_embed_dim"]
+        fn, args, cost = _attention_calls(
+            device, BATCH, NUM_HEADS, 1, length, draft_embed // NUM_HEADS, gamma * draft_layers
+        )
+        extra = {"gamma": gamma, "layers": draft_layers, "embed_dim": draft_embed}
+        return fn, args, cost, BATCH * gamma, extra
     if kind == "spec-verify":
         fn, args, cost = _attention_calls(
-            device, BATCH, NUM_HEADS, gamma + 1, length + gamma + 1, head_dim, 1
+            device, BATCH, NUM_HEADS, gamma + 1, length + gamma + 1, head_dim, target_layers
         )
-        return fn, args, cost, BATCH * (gamma + 1), {"gamma": gamma}
-    fn, args, cost = _attention_calls(device, BATCH, NUM_HEADS, 1, length, head_dim, 1)
-    return fn, args, cost, BATCH, {}
+        return fn, args, cost, BATCH * (gamma + 1), {"gamma": gamma} | target
+    fn, args, cost = _attention_calls(device, BATCH, NUM_HEADS, 1, length, head_dim, target_layers)
+    return fn, args, cost, BATCH, target
 
 
 def _speculative_summary(ctx: Context, results: list[Result]) -> Summary | None:
@@ -223,6 +241,9 @@ def _speculative_summary(ctx: Context, results: list[Result]) -> Summary | None:
         tokens = _expected_speculative_tokens(gamma, alpha)
         per_token = step / tokens
         metrics[variant] = {
+            # One draft step relative to one target step; speculation needs this
+            # well below 1 to pay off.
+            "draft_target_ratio": ms["spec-draft"] / gamma / ms["spec-target"],
             "speculative_step_ms": step,
             "effective_ms_per_token": per_token,
             "baseline_ms_per_token": ms["spec-target"],

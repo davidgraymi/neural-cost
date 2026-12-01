@@ -183,8 +183,11 @@ each with an open issue:
   [#122](https://github.com/davidgraymi/neural-cost/issues/122).
 * Memory bandwidth is the CPU STREAM figure on both devices instead of
   being measured per device: [#123](https://github.com/davidgraymi/neural-cost/issues/123).
-* The speculative-decoding kernels are sized so speculation never wins
+* The speculative-decoding kernels were sized so speculation never wins
   (0.49–0.77× at gamma 4, acceptance 0.7): [#124](https://github.com/davidgraymi/neural-cost/issues/124).
+  The `llm` suite now uses an 8-layer target over a 1024-token context
+  (memory-bound, about 30× a draft step's KV bytes), and the summary reports
+  the measured draft/target step ratio.
 
 Older Apple M3 reports in `benchmarks/results/apple-m3/` (`BENCHMARK_REPORT.md`,
 `GPU_BENCHMARK_REPORT.md`, `VALIDATION_REPORT.md` and their JSON files) were
