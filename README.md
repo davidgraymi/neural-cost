@@ -41,7 +41,7 @@ Framework adapters are optional extras, keeping `neural-cost` lightweight with z
 | **JAX on Apple Silicon (MPS)** | `pip install "neural-cost[jax-mps]"` | Community PJRT plugin that runs JAX on the Apple GPU through MLX (`JAX_PLATFORMS=mps`); pins jax/jaxlib 0.11.x, Python ≥ 3.12 |
 | **TensorFlow** | `pip install "neural-cost[tensorflow]"` | TensorFlow / Keras layer adapter |
 | **All Frameworks** | `pip install "neural-cost[torch,jax,tensorflow]"` | All supported deep learning framework adapters |
-| **Development** | `pip install "neural-cost[dev]"` | Test suite (`pytest`), linter and formatter (`ruff`) & type checker (`mypy`) |
+| **Development** | `pip install "neural-cost[dev]"` | Test suite (`pytest`, `pytest-cov`), linter and formatter (`ruff`) & type checker (`mypy`) |
 
 ### Development & Source Installation
 
@@ -1297,6 +1297,9 @@ python scripts/format.py --check
 mypy
 # Or run both checks, as CI does:
 make check
+
+# Test coverage (install torch, jax and tensorflow first, as CI's coverage job does):
+make coverage
 ```
 
 The formatter and linter cover `src`, `tests`, `scripts`, `benchmarks` and `examples`.

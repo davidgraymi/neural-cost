@@ -31,7 +31,8 @@ workload it covers.
 - Format and lint: `uv run --extra dev python scripts/format.py` (CI runs it with `--check`).
 - Type check: `uv run --extra dev mypy` (CI runs it). `src/neural_cost` has no mypy
   exemptions; fix type errors instead of adding `[[tool.mypy.overrides]]` or bare ignores.
-- Tests: `uv run --extra dev --extra torch --extra jax python -m pytest tests/`.
+- Tests: `uv run --extra dev --extra torch --extra jax python -m pytest tests/`. Add `--cov`
+  for coverage; CI's coverage job (all frameworks) fails below `fail_under` in `pyproject.toml`.
 - Benchmarks: `python benchmarks/run.py` (or `make bench`) runs every suite. A new
   benchmark is a suite module in `benchmarks/suites/` that plans cases and times them
   with `harness.measure()`, so it gets the same timing, columns and metadata as the rest.

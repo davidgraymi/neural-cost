@@ -68,7 +68,7 @@ jax-mps = [
   "jax-mps>=0.11,<0.12; python_version >= '3.12'",
 ]
 tensorflow = ["tensorflow>=2.12"]
-dev = ["pytest>=7.4", "ruff>=0.17", "mypy>=2.4"]
+dev = ["pytest>=7.4", "pytest-cov>=6", "ruff>=0.17", "mypy>=2.4"]
 
 [project.scripts]
 neural-cost = "neural_cost.cli:main"
@@ -92,6 +92,17 @@ packages = ["src/neural_cost"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.coverage.run]
+source = ["neural_cost"]
+branch = true
+
+[tool.coverage.report]
+precision = 1
+# Measured with torch, JAX and TensorFlow installed (83% when added). Without a
+# framework its adapter is untested, so only enforce this on a full install.
+fail_under = 80
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 
 [tool.ruff]
 line-length = 100

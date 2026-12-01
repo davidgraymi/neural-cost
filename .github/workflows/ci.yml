@@ -62,6 +62,10 @@ jobs:
             {"os": "macos-latest", "python-version": "3.13"},
             {"os": "macos-latest", "python-version": "3.14", "skip_tensorflow": "true"}
           ]') }}
+    env:
+      # This job measures coverage. Chosen here rather than by a matrix key, since every
+      # matrix value is appended to the job name that the branch ruleset requires.
+      MEASURE_COVERAGE: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -81,7 +85,23 @@ jobs:
         run: uv sync --extra dev --extra torch --extra jax
 
       - name: Run tests
+        if: env.MEASURE_COVERAGE != 'true'
         run: uv run --extra dev python -m pytest tests/ -v
+
+      # One job with every framework installed measures coverage and enforces
+      # fail_under from pyproject.toml.
+      - name: Run tests with coverage
+        if: env.MEASURE_COVERAGE == 'true'
+        run: uv run --extra dev python -m pytest tests/ -v --cov --cov-report=term
+
+      - name: Coverage summary
+        if: env.MEASURE_COVERAGE == 'true' && !cancelled()
+        run: |
+          {
+            echo "## Coverage (Python ${{ matrix.python-version }}, ${{ matrix.os }}, all frameworks)"
+            echo
+            uv run --extra dev coverage report --format=markdown --sort=-miss
+          } >> "$GITHUB_STEP_SUMMARY"
 
   test-core:
     # The core package has zero mandatory dependencies; prove it by running the
