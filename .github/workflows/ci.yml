@@ -43,20 +43,23 @@ jobs:
       fail-fast: false
       # Ubuntu covers every supported Python on every run. macOS runners are scarce
       # (5 at a time) and macOS bugs rarely depend on the Python version, so PRs test
-      # one macOS version and pushes to main test all three.
+      # one macOS version and pushes to main test all four.
       matrix:
         include: >-
           ${{ fromJSON(github.event_name == 'pull_request' && '[
             {"os": "ubuntu-latest", "python-version": "3.11"},
             {"os": "ubuntu-latest", "python-version": "3.12"},
+            {"os": "ubuntu-latest", "python-version": "3.13"},
             {"os": "ubuntu-latest", "python-version": "3.14", "skip_tensorflow": "true"},
             {"os": "macos-latest", "python-version": "3.12"}
           ]' || '[
             {"os": "ubuntu-latest", "python-version": "3.11"},
             {"os": "ubuntu-latest", "python-version": "3.12"},
+            {"os": "ubuntu-latest", "python-version": "3.13"},
             {"os": "ubuntu-latest", "python-version": "3.14", "skip_tensorflow": "true"},
             {"os": "macos-latest", "python-version": "3.11"},
             {"os": "macos-latest", "python-version": "3.12"},
+            {"os": "macos-latest", "python-version": "3.13"},
             {"os": "macos-latest", "python-version": "3.14", "skip_tensorflow": "true"}
           ]') }}
 
