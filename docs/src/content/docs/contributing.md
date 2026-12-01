@@ -32,6 +32,9 @@ python scripts/format.py --check
 mypy
 # Or run both checks, as CI does:
 make check
+
+# Test coverage (install torch, jax and tensorflow first, as CI's coverage job does):
+make coverage
 ```
 
 The formatter and linter cover `src`, `tests`, `scripts`, `benchmarks` and `examples`.

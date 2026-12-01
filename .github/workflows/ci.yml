@@ -48,13 +48,13 @@ jobs:
         include: >-
           ${{ fromJSON(github.event_name == 'pull_request' && '[
             {"os": "ubuntu-latest", "python-version": "3.11"},
-            {"os": "ubuntu-latest", "python-version": "3.12"},
+            {"os": "ubuntu-latest", "python-version": "3.12", "coverage": true},
             {"os": "ubuntu-latest", "python-version": "3.13"},
             {"os": "ubuntu-latest", "python-version": "3.14", "skip_tensorflow": "true"},
             {"os": "macos-latest", "python-version": "3.12"}
           ]' || '[
             {"os": "ubuntu-latest", "python-version": "3.11"},
-            {"os": "ubuntu-latest", "python-version": "3.12"},
+            {"os": "ubuntu-latest", "python-version": "3.12", "coverage": true},
             {"os": "ubuntu-latest", "python-version": "3.13"},
             {"os": "ubuntu-latest", "python-version": "3.14", "skip_tensorflow": "true"},
             {"os": "macos-latest", "python-version": "3.11"},
@@ -81,7 +81,23 @@ jobs:
         run: uv sync --extra dev --extra torch --extra jax
 
       - name: Run tests
+        if: ${{ !matrix.coverage }}
         run: uv run --extra dev python -m pytest tests/ -v
+
+      # One job with every framework installed measures coverage and enforces
+      # fail_under from pyproject.toml.
+      - name: Run tests with coverage
+        if: ${{ matrix.coverage }}
+        run: uv run --extra dev python -m pytest tests/ -v --cov --cov-report=term
+
+      - name: Coverage summary
+        if: ${{ matrix.coverage && !cancelled() }}
+        run: |
+          {
+            echo "## Coverage (Python ${{ matrix.python-version }}, ${{ matrix.os }}, all frameworks)"
+            echo
+            uv run --extra dev coverage report --format=markdown --sort=-miss
+          } >> "$GITHUB_STEP_SUMMARY"
 
   test-core:
     # The core package has zero mandatory dependencies; prove it by running the
