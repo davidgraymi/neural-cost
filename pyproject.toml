@@ -76,7 +76,7 @@ neural-cost-compare = "neural_cost.cli:compare_main"
 
 [project.urls]
 Homepage = "https://github.com/davidgraymi/neural-cost"
-Documentation = "https://github.com/davidgraymi/neural-cost#readme"
+Documentation = "https://davidmgray.com/neural-cost/docs/"
 Repository = "https://github.com/davidgraymi/neural-cost"
 Issues = "https://github.com/davidgraymi/neural-cost/issues"
 Changelog = "https://github.com/davidgraymi/neural-cost/blob/main/CHANGELOG.md"
