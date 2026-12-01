@@ -5,6 +5,20 @@ on:
   push:
     branches: [main]
 
+# A new push to a PR replaces its previous run, so cancel that run rather than let it
+# hold runners (macOS runners especially: the account gets only 5 at a time, and
+# queueing for them was the slowest part of CI). Runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# uv cache policy. The cache key covers OS, Python and uv.lock but not the extras a
+# job installs, so each setup-uv step names its dependency set in `cache-suffix`;
+# otherwise the first job to finish saves a cache that is missing what the others
+# need. Only main saves caches (PRs restore main's), which keeps the repository
+# under its 10 GB cache limit. Linux jobs with torch never save: torch pulls the
+# CUDA libraries there, about 3 GB per cache, and Linux runners aren't scarce.
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -13,6 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          cache-suffix: dev
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Check code formatting and linting
         run: uv run --extra dev python scripts/format.py --check
       - name: Type check
@@ -24,21 +41,24 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Ubuntu covers every supported Python on every run. macOS runners are scarce
+      # (5 at a time) and macOS bugs rarely depend on the Python version, so PRs test
+      # one macOS version and pushes to main test all three.
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        python-version: ['3.11', '3.12', '3.14']
-        exclude:
-          - python-version: '3.14'
-            os: ubuntu-latest
-          - python-version: '3.14'
-            os: macos-latest
-        include:
-          - os: ubuntu-latest
-            python-version: '3.14'
-            skip_tensorflow: 'true'
-          - os: macos-latest
-            python-version: '3.14'
-            skip_tensorflow: 'true'
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[
+            {"os": "ubuntu-latest", "python-version": "3.11"},
+            {"os": "ubuntu-latest", "python-version": "3.12"},
+            {"os": "ubuntu-latest", "python-version": "3.14", "skip_tensorflow": "true"},
+            {"os": "macos-latest", "python-version": "3.12"}
+          ]' || '[
+            {"os": "ubuntu-latest", "python-version": "3.11"},
+            {"os": "ubuntu-latest", "python-version": "3.12"},
+            {"os": "ubuntu-latest", "python-version": "3.14", "skip_tensorflow": "true"},
+            {"os": "macos-latest", "python-version": "3.11"},
+            {"os": "macos-latest", "python-version": "3.12"},
+            {"os": "macos-latest", "python-version": "3.14", "skip_tensorflow": "true"}
+          ]') }}
 
     steps:
       - uses: actions/checkout@v7
@@ -46,6 +66,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: ${{ matrix.python-version }}
+          cache-suffix: ${{ matrix.skip_tensorflow == 'true' && 'torch-jax' || 'torch-jax-tf' }}
+          save-cache: ${{ github.ref == 'refs/heads/main' && runner.os != 'Linux' }}
 
       - name: Install dependencies (with TensorFlow)
         if: matrix.skip_tensorflow != 'true'
@@ -71,6 +93,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: '3.12'
+          cache-suffix: dev
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install core + test tools only
         run: uv sync --extra dev
@@ -92,6 +116,8 @@ jobs:
   benchmark-smoke:
     # One command runs every benchmark suite on any OS: prove it on all three.
     # Tiny models and few repeats: this checks the harness, not the numbers.
+    # macOS runs on pushes to main only, to keep PRs off the scarce macOS runners;
+    # the macOS test job still covers the library on every PR.
     name: Benchmarks run (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     permissions:
@@ -99,7 +125,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+            && '["ubuntu-latest", "windows-latest"]'
+            || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -108,6 +137,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: '3.12'
+          cache-suffix: torch-jax
+          save-cache: ${{ github.ref == 'refs/heads/main' && runner.os != 'Linux' }}
 
       - name: Install dependencies
         run: uv sync --extra dev --extra torch --extra jax
