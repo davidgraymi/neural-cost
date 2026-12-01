@@ -56,8 +56,9 @@ jobs:
           rm -rf src
           uv venv .venv
           uv pip install --python .venv "$(ls dist/*.whl)[dev,torch,jax]"
+          # GITHUB_PATH only reaches later steps, so this one names the venv's python.
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-          python -c "import neural_cost as n; assert 'site-packages' in n.__file__, n.__file__; print(n.__version__, n.__file__)"
+          .venv/bin/python -c "import neural_cost as n; assert 'site-packages' in n.__file__, n.__file__; print(n.__version__, n.__file__)"
 
       - name: Validate lower bounds (CPU)
         run: >
