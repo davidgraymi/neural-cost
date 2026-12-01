@@ -8,7 +8,7 @@ from neural_cost import Operation, estimate_operation
 from neural_cost.operations import int_attr, number_attr
 
 
-def _op(**attrs: int | float | tuple[int, ...]) -> Operation:
+def _op(**attrs: float | tuple[int, ...]) -> Operation:
     return Operation("op", "elementwise", ((4, 4),), (4, 4), attrs=attrs)
 
 
