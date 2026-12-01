@@ -7,19 +7,19 @@ import json
 import sys
 from dataclasses import dataclass
 
-from neural_cost.cli.helpers import (
-    format_bytes,
-    parse_bytes,
-    parse_dtype_bytes,
-    resolve_hardware,
-)
-from neural_cost.cli.profile_cmd import (
+from neural_cost.cli.architectures import (
     profile_convnet,
     profile_mlp,
     profile_moe,
     profile_paged_attention,
     profile_ssm,
     profile_transformer,
+)
+from neural_cost.cli.helpers import (
+    format_bytes,
+    parse_bytes,
+    parse_dtype_bytes,
+    resolve_hardware,
 )
 
 
