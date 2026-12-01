@@ -1,13 +1,15 @@
-.PHONY: format check lint test bench bench-quick
+.PHONY: format check lint typecheck test bench bench-quick
 
 format:
 	uv run --extra dev python scripts/format.py
 
-check:
-	uv run --extra dev python scripts/format.py --check
+check: lint typecheck
 
 lint:
 	uv run --extra dev python scripts/format.py --check
+
+typecheck:
+	uv run --extra dev mypy
 
 test:
 	uv run --extra dev python -m pytest tests/

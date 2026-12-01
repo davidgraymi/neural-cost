@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 from .configs import CONVNEXT, DEEP_DNN, TRANSFORMER, VIT, VIT_MLP_RATIO, scale_config
 
@@ -190,7 +190,6 @@ class ViT(nn.Module):
         self.head = nn.Linear(embed_dim, num_classes)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        b, c, h, w = x.shape
         # (B, C, H, W) -> (B, embed_dim, H/patch, W/patch) -> (B, num_patches, embed_dim)
         x = self.patch_embed(x).flatten(2).transpose(1, 2)
         x = x + self.pos_embed

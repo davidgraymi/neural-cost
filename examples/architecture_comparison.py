@@ -34,22 +34,21 @@ import argparse
 import importlib.util
 from collections.abc import Callable
 from dataclasses import dataclass
-from statistics import mean, stdev
+from statistics import stdev
 from typing import Any
 
-from neural_cost import HardwareSpec, analyze_gap, estimate_model, profile_model
+from neural_cost import HardwareSpec, analyze_gap, profile_model
 from neural_cost.adapters import JaxAdapter, TensorFlowAdapter, TorchAdapter
 from neural_cost.adapters.base import FrameworkAdapter
 from neural_cost.hardware_detect import detect_hardware
-
 
 # ---------------------------------------------------------------------------
 # Shared config
 # ---------------------------------------------------------------------------
 
-EMBED_DIM = 128          # hidden/channel/embedding dimension
-NUM_HEADS = 4            # attention heads (Transformer)
-NUM_CLASSES = 10         # output classes
+EMBED_DIM = 128  # hidden/channel/embedding dimension
+NUM_HEADS = 4  # attention heads (Transformer)
+NUM_CLASSES = 10  # output classes
 
 
 def installed(name: str) -> bool:
@@ -59,6 +58,7 @@ def installed(name: str) -> bool:
 # ---------------------------------------------------------------------------
 # Result record
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class Result:
@@ -145,8 +145,10 @@ def evaluate(
 # PyTorch model builders
 # ---------------------------------------------------------------------------
 
+
 def torch_ff_dnn(batch: int, _seq: int) -> tuple[Any, tuple[Any, ...]]:
     import torch
+
     model = torch.nn.Sequential(
         torch.nn.Linear(784, EMBED_DIM),
         torch.nn.ReLU(),
@@ -161,6 +163,7 @@ def torch_ff_dnn(batch: int, _seq: int) -> tuple[Any, tuple[Any, ...]]:
 
 def torch_cnn(batch: int, _seq: int) -> tuple[Any, tuple[Any, ...]]:
     import torch
+
     model = torch.nn.Sequential(
         torch.nn.Conv2d(3, EMBED_DIM // 2, kernel_size=3, padding=1),
         torch.nn.ReLU(),
@@ -254,6 +257,7 @@ def torch_transformer(batch: int, seq: int) -> tuple[Any, tuple[Any, ...]]:
 # Parameters are passed as one pytree argument after the input.
 # ---------------------------------------------------------------------------
 
+
 def _jax_dense(key: Any, n_in: int, n_out: int) -> dict[str, Any]:
     import jax
     import jax.numpy as jnp
@@ -281,8 +285,10 @@ def jax_ff_dnn(batch: int, _seq: int) -> tuple[Any, tuple[Any, ...]]:
 
     k1, k2, k3 = jax.random.split(jax.random.PRNGKey(0), 3)
     params = {
-        "fc1": _jax_dense(k1, 784, EMBED_DIM), "ln1": _jax_norm_params(EMBED_DIM),
-        "fc2": _jax_dense(k2, EMBED_DIM, EMBED_DIM), "ln2": _jax_norm_params(EMBED_DIM),
+        "fc1": _jax_dense(k1, 784, EMBED_DIM),
+        "ln1": _jax_norm_params(EMBED_DIM),
+        "fc2": _jax_dense(k2, EMBED_DIM, EMBED_DIM),
+        "ln2": _jax_norm_params(EMBED_DIM),
         "fc3": _jax_dense(k3, EMBED_DIM, NUM_CLASSES),
     }
 
@@ -296,15 +302,17 @@ def jax_ff_dnn(batch: int, _seq: int) -> tuple[Any, tuple[Any, ...]]:
 
 def jax_cnn(batch: int, _seq: int) -> tuple[Any, tuple[Any, ...]]:
     import jax
-    import jax.lax as lax
     import jax.numpy as jnp
+    from jax import lax
 
     k1, k2, k3 = jax.random.split(jax.random.PRNGKey(0), 3)
     c1, c2 = EMBED_DIM // 2, EMBED_DIM
     params = {
-        "k1": jax.random.normal(k1, (c1, 3, 3, 3)) * 0.1, "b1": jnp.zeros(c1),
+        "k1": jax.random.normal(k1, (c1, 3, 3, 3)) * 0.1,
+        "b1": jnp.zeros(c1),
         "bn1": {"scale": jnp.ones(c1), "shift": jnp.zeros(c1)},
-        "k2": jax.random.normal(k2, (c2, c1, 3, 3)) * 0.1, "b2": jnp.zeros(c2),
+        "k2": jax.random.normal(k2, (c2, c1, 3, 3)) * 0.1,
+        "b2": jnp.zeros(c2),
         "bn2": {"scale": jnp.ones(c2), "shift": jnp.zeros(c2)},
         "fc": _jax_dense(k3, c2, NUM_CLASSES),
     }
@@ -347,6 +355,7 @@ def _jax_recurrent(cell: str, batch: int, seq: int) -> tuple[Any, tuple[Any, ...
     def run_layer(xs: Any, p: Any) -> Any:  # xs: (T, B, D)
         zeros = jnp.zeros((xs.shape[1], EMBED_DIM))
         if cell == "lstm":
+
             def step(carry: Any, xt: Any) -> Any:
                 h, c = carry
                 i, f, g, o = jnp.split(xt @ p["ih"] + h @ p["hh"], 4, axis=-1)
@@ -424,15 +433,19 @@ def jax_transformer(batch: int, seq: int) -> tuple[Any, tuple[Any, ...]]:
 # TensorFlow model builders
 # ---------------------------------------------------------------------------
 
+
 def tf_ff_dnn(batch: int, _seq: int) -> tuple[Any, tuple[Any, ...]]:
     import tensorflow as tf
-    model = tf.keras.Sequential([
-        tf.keras.layers.Dense(EMBED_DIM, activation="relu"),
-        tf.keras.layers.LayerNormalization(),
-        tf.keras.layers.Dense(EMBED_DIM, activation="relu"),
-        tf.keras.layers.LayerNormalization(),
-        tf.keras.layers.Dense(NUM_CLASSES),
-    ])
+
+    model = tf.keras.Sequential(
+        [
+            tf.keras.layers.Dense(EMBED_DIM, activation="relu"),
+            tf.keras.layers.LayerNormalization(),
+            tf.keras.layers.Dense(EMBED_DIM, activation="relu"),
+            tf.keras.layers.LayerNormalization(),
+            tf.keras.layers.Dense(NUM_CLASSES),
+        ]
+    )
     inp = tf.ones((batch, 784))
     model(inp)  # build
     return model, (inp,)
@@ -440,15 +453,18 @@ def tf_ff_dnn(batch: int, _seq: int) -> tuple[Any, tuple[Any, ...]]:
 
 def tf_cnn(batch: int, _seq: int) -> tuple[Any, tuple[Any, ...]]:
     import tensorflow as tf
-    model = tf.keras.Sequential([
-        tf.keras.layers.Conv2D(EMBED_DIM // 2, 3, padding="same", activation="relu"),
-        tf.keras.layers.BatchNormalization(),
-        tf.keras.layers.MaxPooling2D(2),
-        tf.keras.layers.Conv2D(EMBED_DIM, 3, padding="same", activation="relu"),
-        tf.keras.layers.BatchNormalization(),
-        tf.keras.layers.GlobalAveragePooling2D(),
-        tf.keras.layers.Dense(NUM_CLASSES),
-    ])
+
+    model = tf.keras.Sequential(
+        [
+            tf.keras.layers.Conv2D(EMBED_DIM // 2, 3, padding="same", activation="relu"),
+            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.MaxPooling2D(2),
+            tf.keras.layers.Conv2D(EMBED_DIM, 3, padding="same", activation="relu"),
+            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.GlobalAveragePooling2D(),
+            tf.keras.layers.Dense(NUM_CLASSES),
+        ]
+    )
     inp = tf.ones((batch, 32, 32, 3))
     model(inp)
     return model, (inp,)
@@ -456,6 +472,7 @@ def tf_cnn(batch: int, _seq: int) -> tuple[Any, tuple[Any, ...]]:
 
 def tf_rnn(batch: int, seq: int) -> tuple[Any, tuple[Any, ...]]:
     import tensorflow as tf
+
     # Bias-free: PyTorch RNNs carry two bias vectors, Keras one.
     inp_layer = tf.keras.layers.Input(shape=(seq, EMBED_DIM))
     x = tf.keras.layers.SimpleRNN(EMBED_DIM, return_sequences=True, use_bias=False)(inp_layer)
@@ -469,6 +486,7 @@ def tf_rnn(batch: int, seq: int) -> tuple[Any, tuple[Any, ...]]:
 
 def tf_lstm(batch: int, seq: int) -> tuple[Any, tuple[Any, ...]]:
     import tensorflow as tf
+
     inp_layer = tf.keras.layers.Input(shape=(seq, EMBED_DIM))
     x = tf.keras.layers.LSTM(EMBED_DIM, return_sequences=True, use_bias=False)(inp_layer)
     x = tf.keras.layers.LSTM(EMBED_DIM, use_bias=False)(x)
@@ -484,13 +502,17 @@ def tf_transformer(batch: int, seq: int) -> tuple[Any, tuple[Any, ...]]:
 
     inp_layer = tf.keras.layers.Input(shape=(seq, EMBED_DIM))
     # Layer 1
-    x = tf.keras.layers.MultiHeadAttention(num_heads=NUM_HEADS, key_dim=EMBED_DIM // NUM_HEADS)(inp_layer, inp_layer)
+    x = tf.keras.layers.MultiHeadAttention(num_heads=NUM_HEADS, key_dim=EMBED_DIM // NUM_HEADS)(
+        inp_layer, inp_layer
+    )
     x = tf.keras.layers.LayerNormalization()(inp_layer + x)
     ff = tf.keras.layers.Dense(EMBED_DIM * 4, activation="relu")(x)
     ff = tf.keras.layers.Dense(EMBED_DIM)(ff)
     x = tf.keras.layers.LayerNormalization()(x + ff)
     # Layer 2
-    x2 = tf.keras.layers.MultiHeadAttention(num_heads=NUM_HEADS, key_dim=EMBED_DIM // NUM_HEADS)(x, x)
+    x2 = tf.keras.layers.MultiHeadAttention(num_heads=NUM_HEADS, key_dim=EMBED_DIM // NUM_HEADS)(
+        x, x
+    )
     x2 = tf.keras.layers.LayerNormalization()(x + x2)
     ff2 = tf.keras.layers.Dense(EMBED_DIM * 4, activation="relu")(x2)
     ff2 = tf.keras.layers.Dense(EMBED_DIM)(ff2)
@@ -512,9 +534,27 @@ def tf_transformer(batch: int, seq: int) -> tuple[Any, tuple[Any, ...]]:
 ARCHITECTURES = ["FF DNN", "CNN", "RNN", "LSTM", "Transformer"]
 
 BUILDERS: dict[str, dict[str, Any]] = {
-    "PyTorch":     {"FF DNN": torch_ff_dnn, "CNN": torch_cnn, "RNN": torch_rnn, "LSTM": torch_lstm, "Transformer": torch_transformer},
-    "JAX":         {"FF DNN": jax_ff_dnn,   "CNN": jax_cnn,   "RNN": jax_rnn,   "LSTM": jax_lstm,   "Transformer": jax_transformer},
-    "TensorFlow":  {"FF DNN": tf_ff_dnn,    "CNN": tf_cnn,    "RNN": tf_rnn,    "LSTM": tf_lstm,    "Transformer": tf_transformer},
+    "PyTorch": {
+        "FF DNN": torch_ff_dnn,
+        "CNN": torch_cnn,
+        "RNN": torch_rnn,
+        "LSTM": torch_lstm,
+        "Transformer": torch_transformer,
+    },
+    "JAX": {
+        "FF DNN": jax_ff_dnn,
+        "CNN": jax_cnn,
+        "RNN": jax_rnn,
+        "LSTM": jax_lstm,
+        "Transformer": jax_transformer,
+    },
+    "TensorFlow": {
+        "FF DNN": tf_ff_dnn,
+        "CNN": tf_cnn,
+        "RNN": tf_rnn,
+        "LSTM": tf_lstm,
+        "Transformer": tf_transformer,
+    },
 }
 
 ADAPTERS: dict[str, Any] = {
@@ -557,8 +597,10 @@ def print_hardware(hardware: HardwareSpec, detection: Any) -> None:
     print("┌─ Hardware ──────────────────────────────────────────────────────────────────")
     print(f"│  Device          : {hardware.name}")
     print(f"│  Peak FP32       : {hardware.peak_flops / 1e12:.2f} TFLOP/s")
-    print(f"│  Peak bandwidth  : {hardware.memory_bandwidth / 1e9:.1f} GB/s  "
-          f"(STREAM triad: {detection.measured_bandwidth_gb_s:.1f} GB/s)")
+    print(
+        f"│  Peak bandwidth  : {hardware.memory_bandwidth / 1e9:.1f} GB/s  "
+        f"(STREAM triad: {detection.measured_bandwidth_gb_s:.1f} GB/s)"
+    )
     print(f"│  Ridge point     : {hardware.ridge_point:.1f} FLOP/byte")
     print(f"│  Detection source: {detection.source}")
     print("└────────────────────────────────────────────────────────────────────────────")
@@ -574,7 +616,20 @@ def print_architecture_section(arch: str, results: list[Result], hardware: Hardw
     print(f"  {arch}")
     print(f"{'━' * 135}")
 
-    col = dict(fw=12, flops=10, params=10, mbytes=9, ai=7, ms=9, sd=7, eff=8, bar=20, gflops=9, gbw=8, bot=8)
+    col = {
+        "fw": 12,
+        "flops": 10,
+        "params": 10,
+        "mbytes": 9,
+        "ai": 7,
+        "ms": 9,
+        "sd": 7,
+        "eff": 8,
+        "bar": 20,
+        "gflops": 9,
+        "gbw": 8,
+        "bot": 8,
+    }
     hdr = (
         f"{'Framework':<{col['fw']}} "
         f"{'FLOPs':>{col['flops']}} "
@@ -614,14 +669,22 @@ def print_architecture_section(arch: str, results: list[Result], hardware: Hardw
     print("─" * 135)
     print("  Diagnostics (top layer bottleneck & fusion):")
     for r in fw_results:
-        fused_info = f", Fused Eff: {r.fused_efficiency:.1%}" if r.fused_efficiency is not None else ""
+        fused_info = (
+            f", Fused Eff: {r.fused_efficiency:.1%}" if r.fused_efficiency is not None else ""
+        )
         cache_info = f", Resident in {r.cache_name}" if r.cache_resident and r.cache_name else ""
-        top_info = f"Top Bottleneck: {r.top_layer_bottleneck} ({r.top_layer_share_pct}%)" if r.top_layer_bottleneck else "Top Bottleneck: N/A"
+        top_info = (
+            f"Top Bottleneck: {r.top_layer_bottleneck} ({r.top_layer_share_pct}%)"
+            if r.top_layer_bottleneck
+            else "Top Bottleneck: N/A"
+        )
         print(f"    • {r.framework}: {top_info}{fused_info}{cache_info}")
     print("─" * 135)
-    print(f"  AI = arithmetic intensity (FLOP/byte).  "
-          f"Ridge point = {hardware.ridge_point:.1f} FLOP/byte  "
-          "(above → compute-bound, below → memory-bound)")
+    print(
+        f"  AI = arithmetic intensity (FLOP/byte).  "
+        f"Ridge point = {hardware.ridge_point:.1f} FLOP/byte  "
+        "(above → compute-bound, below → memory-bound)"
+    )
 
 
 def print_cross_framework_summary(results: list[Result]) -> None:
@@ -656,32 +719,49 @@ def print_cross_framework_summary(results: list[Result]) -> None:
             row += f"  {cell:<{fw_col}}"
         print(row)
 
-    print(f"\n  *Efficiency >100% means hardware spec is conservative; pass --peak-flops to calibrate.")
+    print(
+        "\n  *Efficiency >100% means hardware spec is conservative; pass --peak-flops to calibrate."
+    )
 
 
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--peak-flops", type=float, default=None,
-                        help="Override peak FP32 FLOP/s (e.g. 3.6e12)")
-    parser.add_argument("--memory-bandwidth", type=float, default=None,
-                        help="Override memory bandwidth bytes/s (e.g. 100e9)")
-    parser.add_argument("--bw-bench-mb", type=int, default=256,
-                        help="Working-set MiB for bandwidth benchmark (default 256)")
-    parser.add_argument("--warmup", type=int, default=5,
-                        help="Warm-up iterations per workload (default 5)")
-    parser.add_argument("--repeats", type=int, default=20,
-                        help="Timed iterations per workload (default 20)")
-    parser.add_argument("--batch", type=int, default=16,
-                        help="Batch size (default 16)")
-    parser.add_argument("--seq-len", type=int, default=32,
-                        help="Sequence length for RNN/LSTM/Transformer (default 32)")
+    parser.add_argument(
+        "--peak-flops", type=float, default=None, help="Override peak FP32 FLOP/s (e.g. 3.6e12)"
+    )
+    parser.add_argument(
+        "--memory-bandwidth",
+        type=float,
+        default=None,
+        help="Override memory bandwidth bytes/s (e.g. 100e9)",
+    )
+    parser.add_argument(
+        "--bw-bench-mb",
+        type=int,
+        default=256,
+        help="Working-set MiB for bandwidth benchmark (default 256)",
+    )
+    parser.add_argument(
+        "--warmup", type=int, default=5, help="Warm-up iterations per workload (default 5)"
+    )
+    parser.add_argument(
+        "--repeats", type=int, default=20, help="Timed iterations per workload (default 20)"
+    )
+    parser.add_argument("--batch", type=int, default=16, help="Batch size (default 16)")
+    parser.add_argument(
+        "--seq-len",
+        type=int,
+        default=32,
+        help="Sequence length for RNN/LSTM/Transformer (default 32)",
+    )
     args = parser.parse_args()
 
     print("Detecting hardware…", flush=True)
@@ -704,6 +784,7 @@ def main() -> None:
             continue
         if fw_name == "PyTorch":
             from neural_cost.adapters import TorchFxAdapter
+
             try:
                 adapter: FrameworkAdapter = TorchFxAdapter(use_profiler=False)
             except Exception:  # noqa: BLE001
@@ -717,8 +798,14 @@ def main() -> None:
             try:
                 model, inputs = builder(args.batch, args.seq_len)
                 result = evaluate(
-                    fw_name, arch, model, inputs, adapter, hardware,
-                    warmup=args.warmup, repeats=args.repeats,
+                    fw_name,
+                    arch,
+                    model,
+                    inputs,
+                    adapter,
+                    hardware,
+                    warmup=args.warmup,
+                    repeats=args.repeats,
                 )
                 all_results.append(result)
                 status = f"{result.median_ms:.2f} ms  {result.efficiency:.1%} eff"
@@ -746,9 +833,7 @@ def print_consistency(batch: int, seq: int) -> None:
     """Verify every framework sees the same dense FLOPs and parameters per architecture."""
     from neural_cost import cross_check
 
-    adapters = {
-        fw: ADAPTERS[fw]() for fw, pkg in PACKAGES.items() if installed(pkg)
-    }
+    adapters = {fw: ADAPTERS[fw]() for fw, pkg in PACKAGES.items() if installed(pkg)}
     if len(adapters) < 2:
         return
     print()

@@ -10,8 +10,8 @@ from typing import Any
 # ---------------------------------------------------------------------------
 if importlib.util.find_spec("torch") is not None:
     import torch
-    import torch.nn as nn
     import torch.nn.functional as F
+    from torch import nn
 
     class RMSNorm(nn.Module):
         """Root Mean Square Layer Normalization (Zhang & Sennrich, 2019)."""
@@ -89,9 +89,7 @@ if importlib.util.find_spec("jax") is not None:
         """JAX SwiGLU MLP block."""
         return (jnn.silu(x @ w_gate) * (x @ w_up)) @ w_down
 
-    def jax_attention(
-        x: Any, wq: Any, wk: Any, wv: Any, wo: Any, num_heads: int = 4
-    ) -> Any:
+    def jax_attention(x: Any, wq: Any, wk: Any, wv: Any, wo: Any, num_heads: int = 4) -> Any:
         """JAX Multi-Head Attention using jax.nn.dot_product_attention."""
         b, l, d = x.shape
         head_dim = d // num_heads
