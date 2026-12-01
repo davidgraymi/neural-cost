@@ -243,10 +243,18 @@ class MoEDecodeMetrics:
     arithmetic_intensity: float
 
 
+# build_moe's experts are two-matrix SiLU MLPs, not SwiGLU (estimate_moe's default).
+# Pass this to estimate_moe so the byte count, and so the roofline bound, matches.
+MOE_EXPERT_TYPE = "mlp"
+
+
 def build_moe(
     embed_dim: int, expert_hidden_dim: int, num_experts: int, top_k: int, device: Any = None
 ) -> Any:
-    """A top-k routed mixture-of-experts layer (router + SiLU MLP experts)."""
+    """A top-k routed mixture-of-experts layer (router + SiLU MLP experts).
+
+    Estimate it with ``estimate_moe(..., expert_type=MOE_EXPERT_TYPE)``.
+    """
     import torch
     import torch.nn.functional as F
     from torch import nn
@@ -312,6 +320,7 @@ def benchmark_moe_decode(
         expert_hidden_dim=expert_hidden_dim,
         num_experts=num_experts,
         top_k=top_k,
+        expert_type=MOE_EXPERT_TYPE,
         dtype_bytes=4,
         is_decode=True,
     )

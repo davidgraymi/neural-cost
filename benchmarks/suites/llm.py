@@ -152,7 +152,7 @@ def _build(ctx: Context, params: dict[str, Any]) -> tuple[Any, tuple, Any, float
             }
         return fn, args, cost, BATCH, extra
     if kind == "moe":
-        from benchmarks.llm_bench import build_moe
+        from benchmarks.llm_bench import MOE_EXPERT_TYPE, build_moe
 
         model = build_moe(EMBED_DIM, MOE["hidden"], MOE["experts"], MOE["top_k"], device=device)
         x = torch.randn(BATCH, 1, EMBED_DIM, device=device)
@@ -163,6 +163,7 @@ def _build(ctx: Context, params: dict[str, Any]) -> tuple[Any, tuple, Any, float
             expert_hidden_dim=MOE["hidden"],
             num_experts=MOE["experts"],
             top_k=MOE["top_k"],
+            expert_type=MOE_EXPERT_TYPE,
             dtype_bytes=4,
             is_decode=True,
         )

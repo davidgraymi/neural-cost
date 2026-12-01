@@ -48,6 +48,30 @@ class TestLLMBenchmarkMoEAndSpeculative:
         assert metrics.achieved_gbw > 0
         assert 0.0 <= metrics.memory_bw_util <= 1.0
 
+    def test_moe_estimate_matches_the_benchmarked_model(self):
+        """The estimate must count the parameters build_moe really creates.
+
+        A mismatch inflates the byte count and the roofline bound, so a real
+        measurement can appear to beat its lower bound.
+        """
+        pytest.importorskip("torch")
+        import llm_bench
+
+        dims = {"embed_dim": 64, "expert_hidden_dim": 128, "num_experts": 4, "top_k": 2}
+        model = llm_bench.build_moe(**dims)
+        est = estimate_moe(
+            batch_size=1,
+            seq_len=1,
+            **dims,
+            expert_type=llm_bench.MOE_EXPERT_TYPE,
+            dtype_bytes=4,
+            is_decode=True,
+        )
+        assert est.total_parameters == sum(p.numel() for p in model.parameters())
+        per_expert = sum(p.numel() for p in model.experts[0].parameters())
+        router = model.router.weight.numel()
+        assert est.active_parameters == router + dims["top_k"] * per_expert
+
     def test_e2e_benchmark_speculative_decoding(self):
         pytest.importorskip("torch")
         import llm_bench
