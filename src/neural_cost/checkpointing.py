@@ -363,7 +363,7 @@ def analyze_activation_checkpointing(
         findings.append(
             f"Checkpointing prevents Out-Of-Memory (OOM)! Uncheckpointed training requires {uncheckpointed_mem_bytes / 1e9:.1f} GB, exceeding device capacity."
         )
-    elif is_oom:
+    elif is_oom and vram_cap is not None:
         findings.append(
             f"Total training footprint ({total_mem_bytes / 1e9:.1f} GB) exceeds VRAM capacity ({vram_cap / 1e9:.1f} GB). Consider reducing batch size or sequence length."
         )

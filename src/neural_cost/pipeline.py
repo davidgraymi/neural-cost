@@ -118,9 +118,10 @@ class PipelineReport:
 
     @property
     def unexplained_ratio(self) -> float | None:
-        if self.unexplained_seconds is None:
+        if self.measured_total is None:
             return None
-        return self.unexplained_seconds / self.measured_total.median_seconds
+        total = self.measured_total.median_seconds
+        return (total - self.stage_sum_seconds) / total
 
     def dominant(self) -> StageResult | None:
         return max(self.stages, key=lambda stage: stage.total_seconds, default=None)

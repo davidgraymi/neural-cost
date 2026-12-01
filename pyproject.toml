@@ -119,18 +119,6 @@ warn_redundant_casts = true
 # (new modules, new error codes) is checked. Fix a module, then delete its entry; mypy
 # does not flag a stale entry, so remove codes as soon as they stop appearing.
 [[tool.mypy.overrides]]
-module = "neural_cost.analysis"
-disable_error_code = ["assignment", "operator"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.backends"
-disable_error_code = ["arg-type", "operator", "return-value"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.checkpointing"
-disable_error_code = ["operator"]
-
-[[tool.mypy.overrides]]
 module = "neural_cost.cli.benchmark_cmd"
 disable_error_code = ["assignment", "dict-item", "misc"]
 
@@ -141,18 +129,6 @@ disable_error_code = ["assignment"]
 [[tool.mypy.overrides]]
 module = "neural_cost.hardware_detect"
 disable_error_code = ["attr-defined"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.pipeline"
-disable_error_code = ["union-attr"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.profiler"
-disable_error_code = ["operator"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.validation"
-disable_error_code = ["arg-type", "misc"]
 
 [dependency-groups]
 dev = [
