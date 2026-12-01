@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from statistics import median
 
 from .estimate import attention_flop_parts, estimate_operation
-from .operations import Operation, numel
+from .operations import Operation, int_attr, number_attr, numel
 
 DENSE_KINDS = frozenset(
     {"matmul", "linear", "conv2d", "conv", "moe", "paged_attention", "state_space_model"}
@@ -62,7 +62,7 @@ def flop_breakdown(operations: Iterable[Operation]) -> FlopBreakdown:
     for operation in operations:
         count += 1
         cost = estimate_operation(operation)
-        repeat = int(operation.attrs.get("repeat", 1))
+        repeat = int_attr(operation, "repeat", 1)
         if operation.kind == "attention":
             proj, scores, softmax = attention_flop_parts(operation)
             op_dense, op_aux = (proj + scores) * repeat, softmax * repeat
@@ -75,7 +75,11 @@ def flop_breakdown(operations: Iterable[Operation]) -> FlopBreakdown:
         if op_dense:
             by_kind[operation.kind] = by_kind.get(operation.kind, 0) + op_dense
 
-        declared = operation.attrs.get("parameter_bytes")
+        declared = (
+            number_attr(operation, "parameter_bytes")
+            if operation.attrs.get("parameter_bytes") is not None
+            else None
+        )
         if (
             declared is None
             and operation.kind in {"linear", "conv2d", "conv"}

@@ -8,7 +8,7 @@ from math import prod
 from typing import Literal
 
 from .hardware import HardwareSpec
-from .operations import Operation, numel
+from .operations import Operation, int_attr, number_attr, numel
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,7 +61,7 @@ def estimate_conv(operation: Operation) -> int:
             "conv expects (N, C, *spatial) input/output and (C_out, C_in/groups, *k) kernel "
             "with 1 to 3 spatial dimensions"
         )
-    groups = int(operation.attrs.get("groups", 1))
+    groups = int_attr(operation, "groups", 1)
     if groups <= 0:
         raise ValueError("groups must be a positive integer")
     if data_shape[1] != kernel_shape[1] * groups or output_shape[1] != kernel_shape[0]:
@@ -91,7 +91,7 @@ def estimate_conv2d(
             raise ValueError("conv2d requires input and kernel shapes")
         data_shape, kernel_shape = op.inputs[:2]
         output_shape = op.output
-        groups_val = int(op.attrs.get("groups", groups))
+        groups_val = int_attr(op, "groups", groups)
     else:
         if kernel is None or output is None:
             raise ValueError("explicit shapes require data, kernel, and output")
@@ -182,17 +182,17 @@ def attention_flop_parts(operation: Operation) -> tuple[int, int, int]:
     """
     if len(operation.output) >= 4:
         b = operation.output[0]
-        num_heads = int(operation.attrs.get("num_heads", operation.output[1]))
-        seq_len = int(operation.attrs.get("seq_len", operation.output[2]))
-        head_dim = int(operation.attrs.get("head_dim", operation.output[3]))
+        num_heads = int_attr(operation, "num_heads", operation.output[1])
+        seq_len = int_attr(operation, "seq_len", operation.output[2])
+        head_dim = int_attr(operation, "head_dim", operation.output[3])
         d = num_heads * head_dim
         b_t = b * seq_len
     elif len(operation.output) >= 2:
         b_t = prod(operation.output[:-1])  # batch * seq combined
         d = operation.output[-1]
-        num_heads = int(operation.attrs.get("num_heads", 1))
-        head_dim = int(operation.attrs.get("head_dim", d // max(num_heads, 1)))
-        seq_len = int(operation.attrs.get("seq_len", operation.output[-2]))
+        num_heads = int_attr(operation, "num_heads", 1)
+        head_dim = int_attr(operation, "head_dim", d // max(num_heads, 1))
+        seq_len = int_attr(operation, "seq_len", operation.output[-2])
     else:
         b_t, d, num_heads, head_dim, seq_len = (
             1,
@@ -205,9 +205,9 @@ def attention_flop_parts(operation: Operation) -> tuple[int, int, int]:
     include_projections = bool(operation.attrs.get("include_projections", True))
     # ``proj_dim`` is the projected width (num_heads × key_dim); it differs from the
     # model width when, e.g., Keras MultiHeadAttention uses key_dim != D / num_heads.
-    proj_dim = int(operation.attrs.get("proj_dim", d))
+    proj_dim = int_attr(operation, "proj_dim", d)
     attrs = operation.attrs
-    kv_len = int(attrs.get("kv_len", seq_len))
+    kv_len = int_attr(operation, "kv_len", seq_len)
     window = attrs.get("window")
     q_offset = attrs.get("q_offset")
     batch = b_t // seq_len if seq_len else 0
@@ -215,8 +215,8 @@ def attention_flop_parts(operation: Operation) -> tuple[int, int, int]:
         seq_len,
         kv_len,
         causal=bool(attrs.get("causal", False)),
-        window=None if window is None else int(window),
-        q_offset=None if q_offset is None else int(q_offset),
+        window=None if window is None else int_attr(operation, "window"),
+        q_offset=None if q_offset is None else int_attr(operation, "q_offset"),
     )
     kv_tokens = batch * kv_len
     proj_flops = 2 * 2 * (b_t + kv_tokens) * d * proj_dim if include_projections else 0
@@ -233,7 +233,7 @@ def estimate_operation(operation: Operation) -> CostEstimate:
     become visible in :func:`neural_cost.analyze_gap`.
     """
     input_bytes = sum(numel(shape) for shape in operation.inputs) * operation.dtype_bytes
-    parameter_bytes = int(operation.attrs.get("parameter_bytes", 0))
+    parameter_bytes = int_attr(operation, "parameter_bytes", 0)
     if operation.kind in {"matmul", "linear", "conv2d", "conv"} and len(operation.inputs) >= 2:
         # The weight is already an input; only extra parameters (e.g. bias) add traffic.
         weight_bytes = numel(operation.inputs[1]) * operation.dtype_bytes
@@ -247,7 +247,7 @@ def estimate_operation(operation: Operation) -> CostEstimate:
     if kind in {"matmul", "linear"} and "flops" in operation.attrs:
         # Adapters that understand general contractions (e.g. JAX ``dot_general``
         # with batch and multi-axis contracting dimensions) supply exact FLOPs.
-        flops = int(operation.attrs["flops"])
+        flops = int_attr(operation, "flops")
     elif kind in {"matmul", "linear"}:
         if len(operation.inputs) < 2:
             raise ValueError(f"{kind} requires input and weight shapes")
@@ -262,21 +262,18 @@ def estimate_operation(operation: Operation) -> CostEstimate:
     elif kind == "conv":
         flops = estimate_conv(operation)
     elif kind == "elementwise":
-        flops = int(operation.attrs.get("flops_per_element", 1) * numel(operation.output))
+        flops = int(number_attr(operation, "flops_per_element", 1) * numel(operation.output))
     elif kind == "custom":
         if "flops" not in operation.attrs:
             raise ValueError("custom operations require attrs['flops']")
-        flops = int(operation.attrs["flops"])
+        flops = int_attr(operation, "flops")
     elif kind == "softmax" or kind in {"layernorm", "batchnorm"}:
         flops = 5 * numel(operation.output)
     elif kind == "rmsnorm":
         flops = 3 * numel(operation.output)
     elif kind == "swiglu":
-        flops = int(
-            operation.attrs.get(
-                "flops", operation.attrs.get("flops_per_element", 3) * numel(operation.output)
-            )
-        )
+        per_element = number_attr(operation, "flops_per_element", 3)
+        flops = int_attr(operation, "flops", per_element * numel(operation.output))
     elif kind == "embedding":
         # Embedding lookup: no multiply-accumulate FLOPs, just one read per token.
         # output shape is (batch, seq_len, embed_dim) or (N, embed_dim).
@@ -296,10 +293,10 @@ def estimate_operation(operation: Operation) -> CostEstimate:
         embed_dim = out_shape[-1]
         n_tokens = numel(out_shape[:-1]) if len(out_shape) > 1 else 1
 
-        num_experts = int(operation.attrs.get("num_experts", 8))
-        top_k = int(operation.attrs.get("top_k", 2))
-        expert_hidden_dim = int(operation.attrs.get("expert_hidden_dim", 4 * embed_dim))
-        shared_experts = int(operation.attrs.get("shared_experts", 0))
+        num_experts = int_attr(operation, "num_experts", 8)
+        top_k = int_attr(operation, "top_k", 2)
+        expert_hidden_dim = int_attr(operation, "expert_hidden_dim", 4 * embed_dim)
+        shared_experts = int_attr(operation, "shared_experts", 0)
         expert_type = str(operation.attrs.get("expert_type", "swiglu")).lower()
         is_decode = bool(operation.attrs.get("is_decode", False))
 
@@ -337,8 +334,8 @@ def estimate_operation(operation: Operation) -> CostEstimate:
             )
             compulsory_param_bytes = loaded_params * operation.dtype_bytes
         else:
-            compulsory_param_bytes = int(
-                operation.attrs.get("parameter_bytes", total_params * operation.dtype_bytes)
+            compulsory_param_bytes = int_attr(
+                operation, "parameter_bytes", total_params * operation.dtype_bytes
             )
 
         # Override read_bytes to incorporate compulsory parameter traffic
@@ -349,14 +346,12 @@ def estimate_operation(operation: Operation) -> CostEstimate:
         embed_dim = out_shape[-1]
         n_tokens = numel(out_shape[:-1]) if len(out_shape) > 1 else 1
 
-        block_size = int(operation.attrs.get("block_size", 16))
-        context_len = int(
-            operation.attrs.get("context_len", operation.attrs.get("prompt_len", 128))
-        )
-        num_heads = int(operation.attrs.get("num_heads", 8))
-        num_kv_heads = int(operation.attrs.get("num_kv_heads", num_heads))
-        head_dim = int(operation.attrs.get("head_dim", embed_dim // max(num_heads, 1)))
-        num_layers = int(operation.attrs.get("num_layers", 1))
+        block_size = int_attr(operation, "block_size", 16)
+        context_len = int_attr(operation, "context_len", int_attr(operation, "prompt_len", 128))
+        num_heads = int_attr(operation, "num_heads", 8)
+        num_kv_heads = int_attr(operation, "num_kv_heads", num_heads)
+        head_dim = int_attr(operation, "head_dim", embed_dim // max(num_heads, 1))
+        num_layers = int_attr(operation, "num_layers", 1)
 
         if block_size <= 0 or context_len <= 0:
             raise ValueError("block_size and context_len must be positive")
@@ -391,10 +386,10 @@ def estimate_operation(operation: Operation) -> CostEstimate:
         embed_dim = out_shape[-1]
         n_tokens = numel(out_shape[:-1]) if len(out_shape) > 1 else 1
 
-        state_dim = int(operation.attrs.get("state_dim", 16))
-        expand_factor = int(operation.attrs.get("expand_factor", 2))
-        conv_kernel_size = int(operation.attrs.get("conv_kernel_size", 4))
-        num_layers = int(operation.attrs.get("num_layers", 1))
+        state_dim = int_attr(operation, "state_dim", 16)
+        expand_factor = int_attr(operation, "expand_factor", 2)
+        conv_kernel_size = int_attr(operation, "conv_kernel_size", 4)
+        num_layers = int_attr(operation, "num_layers", 1)
         is_decode = bool(operation.attrs.get("is_decode", False))
 
         d_in = expand_factor * embed_dim
@@ -442,7 +437,7 @@ def estimate_operation(operation: Operation) -> CostEstimate:
         raise ValueError(f"unsupported operation kind: {kind}")
     # ``repeat`` models an operation executed N times, e.g. the body of a
     # ``lax.scan`` over a sequence.  Each iteration is a separate kernel.
-    repeat = int(operation.attrs.get("repeat", 1))
+    repeat = int_attr(operation, "repeat", 1)
     if repeat < 1:
         raise ValueError("attrs['repeat'] must be a positive integer")
     return CostEstimate(flops * repeat, read_bytes * repeat, write_bytes * repeat, repeat)
@@ -473,12 +468,12 @@ def _indexed_traffic(operation: Operation) -> tuple[int, int, int]:
         if not inputs:
             raise ValueError("gather requires at least the operand shape")
         default_index = numel(inputs[1]) * 4 if len(inputs) > 1 else 0
-        index_bytes = int(operation.attrs.get("index_bytes", default_index))
+        index_bytes = int_attr(operation, "index_bytes", default_index)
         moved = numel(operation.output) * dtype
         return 0, moved + index_bytes, moved
     if len(inputs) < 3:
         raise ValueError("scatter requires (operand, indices, updates) shapes")
-    index_bytes = int(operation.attrs.get("index_bytes", numel(inputs[1]) * 4))
+    index_bytes = int_attr(operation, "index_bytes", numel(inputs[1]) * 4)
     updated = numel(inputs[2]) * dtype
     combine = bool(operation.attrs.get("combine", False))
     flops = numel(inputs[2]) if combine else 0

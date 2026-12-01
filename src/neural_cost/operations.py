@@ -63,3 +63,27 @@ def numel(shape: tuple[int, ...]) -> int:
     for dimension in shape:
         result *= dimension
     return result
+
+
+def number_attr(operation: Operation, name: str, default: float | None = None) -> int | float:
+    """``operation.attrs[name]`` as a number, or ``default`` when it is absent.
+
+    Raises ``KeyError`` when the attribute is absent and no default is given, and
+    ``TypeError`` when it holds a shape tuple instead of a number.
+    """
+    if name in operation.attrs:
+        value = operation.attrs[name]
+    elif default is None:
+        raise KeyError(name)
+    else:
+        value = default
+    if isinstance(value, tuple):
+        raise TypeError(
+            f"operation {operation.name!r}: attribute {name!r} must be a number, got {value!r}"
+        )
+    return value
+
+
+def int_attr(operation: Operation, name: str, default: float | None = None) -> int:
+    """:func:`number_attr` truncated to ``int``."""
+    return int(number_attr(operation, name, default))

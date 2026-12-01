@@ -143,10 +143,6 @@ module = "neural_cost.backends"
 disable_error_code = ["arg-type", "operator", "return-value"]
 
 [[tool.mypy.overrides]]
-module = "neural_cost.canonical"
-disable_error_code = ["arg-type"]
-
-[[tool.mypy.overrides]]
 module = "neural_cost.checkpointing"
 disable_error_code = ["operator"]
 
@@ -157,10 +153,6 @@ disable_error_code = ["assignment", "dict-item", "misc"]
 [[tool.mypy.overrides]]
 module = "neural_cost.cli.hardware_cmd"
 disable_error_code = ["assignment"]
-
-[[tool.mypy.overrides]]
-module = "neural_cost.estimate"
-disable_error_code = ["arg-type"]
 
 [[tool.mypy.overrides]]
 module = "neural_cost.hardware_detect"
