@@ -678,6 +678,10 @@ class JaxAdapter(FrameworkAdapter):
         * ``"always"``: measured achievable peaks on the device.  The
           detection is ``None``.
         * ``"never"``: tables only; raise ``ValueError`` when none applies.
+
+        With ``"auto"``, :func:`neural_cost.detect_hardware` also measures the
+        device unless ``benchmark_memory=False`` is passed, and reports the
+        measurement next to the table values.
         """
         if measure not in {"auto", "always", "never"}:
             raise ValueError("measure must be 'auto', 'always' or 'never'")
@@ -686,6 +690,8 @@ class JaxAdapter(FrameworkAdapter):
 
         device = device if device is not None else jax.devices()[0]
         if measure != "always":
+            if measure == "never":
+                kwargs.setdefault("benchmark_memory", False)
             try:
                 return detect_hardware(device=device, **kwargs)
             except ValueError:

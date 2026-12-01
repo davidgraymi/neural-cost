@@ -6,8 +6,8 @@ Run after installing one or more framework extras, for example:
     # Or from local source: pip install -e '.[torch,jax,tensorflow]'
     python examples/compare_frameworks.py
 
-Hardware is auto-detected by default (Apple Silicon table + NumPy STREAM
-benchmark).  Pass explicit values to override:
+Hardware is auto-detected by default (Apple Silicon or NVIDIA table; NumPy
+STREAM benchmark for CPU specs).  Pass explicit values to override:
 
     python examples/compare_frameworks.py --peak-flops 3.6e12 --memory-bandwidth 100e9
 
@@ -173,8 +173,8 @@ def print_hardware_header(
     print(f"│  Chip / device   : {hardware.name}")
     print(f"│  Peak FP32       : {hardware.peak_flops / 1e12:.2f} TFLOP/s")
     print(
-        f"│  Peak bandwidth  : {hardware.memory_bandwidth / 1e9:.1f} GB/s  "
-        f"(measured NumPy STREAM: {measured_bw:.1f} GB/s)"
+        f"│  Peak bandwidth  : {hardware.memory_bandwidth / 1e9:.1f} GB/s"
+        + (f"  (measured NumPy STREAM: {measured_bw:.1f} GB/s)" if measured_bw is not None else "")
     )
     print(f"│  Ridge point     : {hardware.ridge_point:.1f} FLOP/byte")
     print(f"│  Source          : {detection_source}")

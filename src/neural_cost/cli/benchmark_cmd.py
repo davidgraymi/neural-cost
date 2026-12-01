@@ -130,7 +130,9 @@ def run_benchmark(args: argparse.Namespace) -> int:
     )
 
     if args.arch == "stream":
-        _, triad_det = detect_hardware(bandwidth_benchmark_mb=128, benchmark_memory=True)
+        _, triad_det = detect_hardware(
+            bandwidth_benchmark_mb=128, benchmark_memory=True, device="cpu"
+        )
         res: dict[str, Any] = {
             "workload": "STREAM Triad Memory Bandwidth",
             "measured_bandwidth_gb_s": triad_det.measured_bandwidth_gb_s,

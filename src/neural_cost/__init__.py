@@ -89,7 +89,12 @@ from .hardware import (
     InterconnectSpec,
     get_interconnect_preset,
 )
-from .hardware_detect import DetectionResult, detect_hardware, normalize_device_type
+from .hardware_detect import (
+    DetectionResult,
+    detect_hardware,
+    measure_device,
+    normalize_device_type,
+)
 from .hub import (
     HFModelConfig,
     fetch_hf_config,
@@ -235,6 +240,7 @@ __all__ = [
     "get_interconnect_preset",
     "get_precision_format",
     "get_quantization_preset",
+    "measure_device",
     "normalize_device_type",
     "parse_hf_config",
     "profile_model",

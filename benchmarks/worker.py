@@ -2,8 +2,9 @@
 
 Not meant to be run by hand.  Two modes:
 
-``worker.py --probe <framework> --output probe.json``
-    Import one framework and record its version and the devices it can use.
+``worker.py --probe <framework> --output probe.json [--measure cpu,mps|all]``
+    Import one framework and record its version and the devices it can use,
+    and measure achievable FLOP/s and bandwidth on the listed ones.
 
 ``worker.py --job job.json``
     Run one (suite, framework, device) group.  Every line written to the
@@ -168,12 +169,55 @@ def probe_tensorflow() -> dict[str, Any]:
 PROBES = {"torch": probe_torch, "jax": probe_jax, "tensorflow": probe_tensorflow}
 
 
-def probe(framework: str, output: Path) -> None:
+def _framework_device(framework: str, entry: dict[str, Any]) -> Any:
+    """The framework's device object for one probed device, or None (TensorFlow)."""
+    if framework == "torch":
+        import torch
+
+        return torch.device("cuda" if entry["platform"] == "cuda" else entry["platform"])
+    if framework == "jax":
+        import jax
+
+        return jax.devices(entry["platform"])[0]
+    return None
+
+
+def measure_devices(framework: str, devices: list[dict[str, Any]], only: set[str] | None) -> None:
+    """Measure achievable FLOP/s and bandwidth on each device, through ``framework``.
+
+    Adds ``measured`` (or ``measured_error``) to each device entry (those
+    named in ``only``, or every one when it is ``None``), so each device's
+    roofline spec reports a bandwidth measured on that device rather than a
+    CPU NumPy triad.
+    """
+    from neural_cost import measure_device
+
+    for entry in devices:
+        if only is not None and entry["device"] not in only:
+            continue
+        try:
+            device = _framework_device(framework, entry)
+            calibration = measure_device(device) if device is not None else None
+        except Exception as exc:  # noqa: BLE001 - keep the table values
+            entry["measured_error"] = f"{type(exc).__name__}: {exc}"[:300]
+            continue
+        if calibration is not None:
+            entry["measured"] = {
+                "achievable_flops": calibration.achievable_flops,
+                "achievable_bandwidth": calibration.achievable_bandwidth,
+                "source": calibration.source,
+            }
+
+
+def probe(framework: str, output: Path, measure: set[str] | None = None) -> None:
+    """Write the framework's probe; ``measure`` names the devices to measure ("all": every one)."""
     info: dict[str, Any] = {"framework": framework, "installed": True}
     try:
         info |= PROBES[framework]()
     except Exception as exc:  # noqa: BLE001 - report, never crash the run
         info |= {"devices": [], "error": f"{type(exc).__name__}: {exc}"[:500]}
+    if measure:
+        measure_devices(framework, info["devices"], None if "all" in measure else measure)
     output.write_text(json.dumps(info, default=str))
 
 
@@ -244,9 +288,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--probe", choices=sorted(PROBES))
     parser.add_argument("--output", type=Path)
     parser.add_argument("--job", type=Path)
+    parser.add_argument(
+        "--measure", default="", help="comma-separated devices to measure on, or 'all'"
+    )
     args = parser.parse_args(argv)
     if args.probe:
-        probe(args.probe, args.output)
+        probe(args.probe, args.output, measure=set(filter(None, args.measure.split(","))))
         return 0
     if args.job:
         return run_job(args.job)

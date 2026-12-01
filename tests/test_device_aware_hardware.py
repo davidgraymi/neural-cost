@@ -125,3 +125,79 @@ def test_jax_benchmark_records_device_from_nested_arguments():
         lambda v, x: x @ v["params"]["w"], variables, jax.numpy.ones((2, 4)), warmup=0, repeats=1
     )
     assert normalize_device_type(measurement.device) == normalize_device_type(jax.devices()[0])
+
+
+# --- On-device measurement (issue #123) ---------------------------------------
+
+
+def _calibration(flops: float, bandwidth: float):
+    from neural_cost import HardwareCalibration
+
+    return HardwareCalibration(flops, bandwidth, source="torch microbenchmarks (mps, float32)")
+
+
+@patch("neural_cost.hardware_detect._probe_cpu_flops", return_value=(8, None))
+@patch("neural_cost.hardware_detect._measure_bandwidth_gb_s")
+@patch("neural_cost.hardware_detect._probe_apple_silicon", return_value=APPLE_M3)
+def test_gpu_spec_never_uses_the_cpu_triad(_apple, triad, _cpu):
+    spec, detection = detect_hardware(device="mps")
+    triad.assert_not_called()
+    assert detection.measured_bandwidth_gb_s is None
+    assert spec.memory_bandwidth == 100e9
+    assert "NumPy" not in detection.source
+    assert "peak: table, bandwidth: table" in detection.source
+
+
+@patch("neural_cost.hardware_detect._probe_cpu_flops", return_value=(8, None))
+@patch("neural_cost.hardware_detect._probe_apple_silicon", return_value=APPLE_M3)
+def test_gpu_spec_reports_the_on_device_measurement(_apple, _cpu):
+    spec, detection = detect_hardware(device="mps", measured=_calibration(2.9e12, 91e9))
+    # Below the table: the spec keeps the table values and reports the measurement.
+    assert (spec.peak_flops, spec.memory_bandwidth) == (3.6e12, 100e9)
+    assert (detection.device_flops, detection.device_bandwidth) == (2.9e12, 91e9)
+    assert "peak: table, bandwidth: table" in detection.source
+    assert "measured on device: 2.90 TFLOP/s matmul, 91.0 GB/s streaming" in detection.source
+
+    # Above the table: a peak must not sit below an achieved rate.
+    spec, detection = detect_hardware(device="mps", measured=_calibration(2.9e12, 120e9))
+    assert spec.memory_bandwidth == 120e9
+    assert "peak: table, bandwidth: measured on device" in detection.source
+
+
+@patch("neural_cost.hardware_detect._probe_cpu_flops", return_value=(4, 3e9))
+@patch("neural_cost.hardware_detect._probe_nvidia", return_value=(None, None, None, ()))
+@patch("neural_cost.hardware_detect._probe_apple_silicon", return_value=(None, None, None, ()))
+@patch("neural_cost.hardware_detect._measure_bandwidth_gb_s", return_value=20.0)
+def test_cpu_spec_names_each_source(_triad, _apple, _nvidia, _cpu):
+    spec, detection = detect_hardware(device="cpu")
+    assert spec.memory_bandwidth == 20e9
+    assert "peak: estimate, bandwidth: NumPy STREAM triad" in detection.source
+    spec, detection = detect_hardware(device="cpu", measured=_calibration(1e15, 25e9))
+    assert (spec.peak_flops, spec.memory_bandwidth) == (1e15, 25e9)
+    assert "peak: measured on device, bandwidth: measured on device" in detection.source
+    assert "NumPy STREAM triad (CPU): 20.0 GB/s" in detection.source
+
+
+def test_measure_device_ignores_strings():
+    from neural_cost import measure_device
+
+    assert measure_device("cuda") is None
+    assert measure_device(SimpleNamespace(platform="gpu")) is None
+
+
+def test_measure_device_runs_on_a_torch_device():
+    torch = pytest.importorskip("torch")
+    from neural_cost import measure_device
+
+    calibration = measure_device(torch.zeros(1).device, quick=True)
+    assert calibration is not None
+    assert calibration.achievable_flops > 0 and calibration.achievable_bandwidth > 0
+    assert "cpu" in calibration.source
+
+
+def test_measure_device_runs_on_a_jax_array():
+    jax = pytest.importorskip("jax")
+    from neural_cost import measure_device
+
+    calibration = measure_device(jax.numpy.ones(4), quick=True)
+    assert calibration is not None and calibration.achievable_bandwidth > 0

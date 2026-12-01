@@ -3,8 +3,12 @@
 Provides :func:`detect_hardware` which returns a :class:`~.hardware.HardwareSpec`
 populated with values derived from:
 
-1. A STREAM-style NumPy copy benchmark (always available) to measure
-   *effective* memory bandwidth.
+1. On-device microbenchmarks when ``device`` is a framework device object
+   (``torch.device``, a JAX device, or a tensor/array on one): a large matmul
+   for achievable FLOP/s and a 256 MiB streaming kernel for bandwidth, run
+   through that framework (the adapters' ``calibrate()``).
+   For CPU specs, a STREAM-style NumPy triad measures *effective* CPU memory
+   bandwidth; it is never used for a GPU, whose memory it does not touch.
 2. ``system_profiler SPHardwareDataType`` on macOS to identify Apple Silicon
    chips and look up their published peak FP32 compute throughput.
 3. ``nvidia-smi`` on systems with NVIDIA GPUs (CUDA peak FLOPs).
@@ -30,9 +34,12 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .hardware import CacheSpec, HardwareSpec
+
+if TYPE_CHECKING:
+    from .attribution import HardwareCalibration
 
 # ---------------------------------------------------------------------------
 # Apple Silicon chip table
@@ -118,7 +125,14 @@ def _precision_multiplier(precision: str) -> float:
 
 @dataclass
 class DetectionResult:
-    """Raw values collected during hardware probing."""
+    """Raw values collected during hardware probing.
+
+    ``measured_bandwidth_gb_s`` is the CPU NumPy STREAM triad (``None`` for GPU
+    specs and when it was skipped).  ``device_flops`` and ``device_bandwidth``
+    are the achievable FLOP/s and bytes/s measured on the device itself
+    (``device_measurement`` says how), or ``None`` when no on-device
+    measurement ran.  ``source`` names the origin of each number in the spec.
+    """
 
     chip_name: str | None
     logical_cores: int
@@ -127,6 +141,9 @@ class DetectionResult:
     peak_flops: float
     memory_bandwidth: float
     source: str  # human-readable description of where values came from
+    device_flops: float | None = None
+    device_bandwidth: float | None = None
+    device_measurement: str | None = None
 
 
 _GPU_TOKENS = ("gpu", "cuda", "rocm", "mps", "metal", "xpu")
@@ -222,6 +239,72 @@ def _measure_bandwidth_gb_s(
     # Use the median of the top half to reduce OS scheduling noise.
     top_half = samples[len(samples) // 2 :]
     return sum(top_half) / len(top_half)
+
+
+def _framework_device(device: Any) -> tuple[str, Any] | None:
+    """``("torch" | "jax", device)`` for a framework device, tensor or array, else ``None``."""
+    module = type(device).__module__.split(".")[0]
+    if module == "torch":
+        import torch
+
+        if isinstance(device, torch.device):
+            return "torch", device
+        inner = getattr(device, "device", None)
+        return ("torch", inner) if isinstance(inner, torch.device) else None
+    if module in ("jax", "jaxlib"):
+        devices = getattr(device, "devices", None)
+        if callable(devices):  # an array: measure the device that holds it
+            found = sorted(devices(), key=lambda d: getattr(d, "id", 0))
+            return ("jax", found[0]) if found else None
+        return ("jax", device) if hasattr(device, "platform") else None
+    return None
+
+
+def measure_device(device: Any, *, quick: bool = False) -> HardwareCalibration | None:
+    """Measure achievable FLOP/s and memory bandwidth on ``device`` itself.
+
+    ``device`` is a ``torch.device``, a JAX device, or a tensor/array on one.
+    The measurement runs through that framework (``TorchAdapter.calibrate`` or
+    ``JaxAdapter.calibrate``): square matmuls up to 4096² (2048² on CPU) for
+    FLOP/s and a 256 MiB streaming kernel (one read and one write per element)
+    for bandwidth, each timed as the best of several synchronized runs.
+    ``quick=True`` uses smaller sizes (64 MiB, 1024²), which understate both.
+    Returns ``None`` for plain strings such as ``"cuda"`` and other objects
+    that do not name a framework.
+    """
+    found = _framework_device(device)
+    if found is None:
+        return None
+    framework, target = found
+    if framework == "torch":
+        from .adapters.torch import TorchAdapter
+
+        return TorchAdapter().calibrate(target, quick=quick)
+    from .adapters.jax import JaxAdapter
+
+    return JaxAdapter().calibrate(device=target, quick=quick)
+
+
+def _at_least(listed: float | None, measured: float | None) -> tuple[float | None, bool]:
+    """``(value, measured_won)``: a peak is an upper bound, so a higher measurement wins."""
+    if measured is not None and (listed is None or measured > listed):
+        return measured, True
+    return listed, False
+
+
+def _provenance(
+    peak: str, bandwidth: str, measured: HardwareCalibration | None, triad_gb_s: float | None
+) -> str:
+    """Spec-source suffix saying which numbers were measured and which estimated."""
+    text = f"; peak: {peak}, bandwidth: {bandwidth}"
+    if measured is not None:
+        text += (
+            f"; measured on device: {measured.achievable_flops / 1e12:.2f} TFLOP/s matmul, "
+            f"{measured.achievable_bandwidth / 1e9:.1f} GB/s streaming ({measured.source})"
+        )
+    if triad_gb_s is not None:
+        text += f"; NumPy STREAM triad (CPU): {triad_gb_s:.1f} GB/s"
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -625,19 +708,23 @@ def detect_hardware(
     precision: str = "fp32",
     benchmark_memory: bool = True,
     device: Any = None,
+    measured: HardwareCalibration | None = None,
 ) -> tuple[HardwareSpec, DetectionResult]:
     """Probe this machine and return a :class:`HardwareSpec` for roofline analysis.
 
     Parameters
     ----------
     bandwidth_benchmark_mb:
-        Working-set size in MiB for the NumPy bandwidth benchmark.  Increase
-        for machines with very large L3 caches (e.g. 512 for server CPUs).
+        Working-set size in MiB for the CPU NumPy bandwidth benchmark.
+        Increase for machines with very large L3 caches (e.g. 512 for server
+        CPUs).
     precision:
         Target precision ('fp32', 'fp16', 'bf16', 'int8'). Accelerators report
         higher peak compute for lower precisions.
     benchmark_memory:
-        Whether to execute the live NumPy STREAM benchmark (default True).
+        Whether to run live benchmarks (default True): the NumPy STREAM triad
+        for a CPU spec, and :func:`measure_device` when ``device`` is a
+        framework device object.
     device:
         The device the workload runs on: ``"cpu"``, ``"gpu"`` or a framework
         device object (``jax.devices()[0]``, ``torch.device("mps")``, an
@@ -646,6 +733,14 @@ def detect_hardware(
         TPUs and other devices without a spec table raise ``ValueError``;
         measure them with :func:`neural_cost.adapters.JaxAdapter.calibrate`
         or pass an explicit :class:`HardwareSpec`.
+    measured:
+        An on-device measurement of this device (from :func:`measure_device`
+        or an adapter's ``calibrate()``) to use instead of measuring here.
+
+    The spec's peak and bandwidth are the published or estimated figures,
+    raised to the on-device measurement where that is higher (a roofline peak
+    must not sit below a rate the device achieves).  ``DetectionResult.source``
+    says for each which one was used, and lists the measured values.
 
     Returns
     -------
@@ -662,30 +757,32 @@ def detect_hardware(
             "no published-spec table for TPU devices; pass an explicit HardwareSpec "
             "or measure the device with JaxAdapter().calibrate()"
         )
-    measured_bw = (
-        _measure_bandwidth_gb_s(size_mb=bandwidth_benchmark_mb) if benchmark_memory else None
-    )
+    if measured is None and benchmark_memory and device is not None:
+        measured = measure_device(device)
+    device_flops = measured.achievable_flops if measured is not None else None
+    device_bw = measured.achievable_bandwidth if measured is not None else None
+    device_source = measured.source if measured is not None else None
     mult = _precision_multiplier(precision)
+    precision_tag = f"[{precision.upper()}]"
 
     # --- Apple Silicon ---
     chip_name, apple_peak_flops, apple_bw, apple_caches = _probe_apple_silicon()
     if apple_peak_flops is not None and kind != "cpu":
-        peak_flops = apple_peak_flops * mult
-        # Prefer manufacturer bandwidth; measured value is a lower bound.
-        memory_bandwidth = (
-            max(apple_bw or 0.0, measured_bw * 1e9)
-            if measured_bw is not None
-            else (apple_bw or 0.0)
+        peak_flops, flops_won = _at_least(apple_peak_flops * mult, device_flops)
+        memory_bandwidth, bw_won = _at_least(apple_bw, device_bw)
+        assert peak_flops is not None
+        source = f"Apple Silicon table ({chip_name}) {precision_tag}" + _provenance(
+            "measured on device" if flops_won else "table",
+            "measured on device" if bw_won else "table",
+            measured,
+            None,
         )
-        source = f"Apple Silicon table ({chip_name}) [{precision.upper()}]"
-        if measured_bw is not None:
-            source += " + NumPy STREAM triad"
         cores, clock_hz = _probe_cpu_flops()
         return (
             HardwareSpec(
                 chip_name or "Apple Silicon",
                 peak_flops,
-                memory_bandwidth,
+                memory_bandwidth or 0.0,
                 caches=apple_caches,
                 device_type="gpu",
             ),
@@ -693,10 +790,13 @@ def detect_hardware(
                 chip_name,
                 cores,
                 clock_hz,
-                measured_bw,
+                None,
                 peak_flops,
-                memory_bandwidth,
+                memory_bandwidth or 0.0,
                 source,
+                device_flops,
+                device_bw,
+                device_source,
             ),
         )
 
@@ -705,17 +805,20 @@ def detect_hardware(
         _probe_nvidia(precision=precision) if kind != "cpu" else (None, None, None, ())
     )
     if nvidia_flops is not None and nvidia_bw is not None:
-        memory_bandwidth = (
-            max(nvidia_bw, measured_bw * 1e9) if measured_bw is not None else nvidia_bw
+        peak_flops, flops_won = _at_least(nvidia_flops, device_flops)
+        memory_bandwidth, bw_won = _at_least(nvidia_bw, device_bw)
+        assert peak_flops is not None and memory_bandwidth is not None
+        source = f"NVIDIA profile ({gpu_name}) {precision_tag}" + _provenance(
+            "measured on device" if flops_won else "table",
+            "measured on device" if bw_won else "table",
+            measured,
+            None,
         )
-        source = f"NVIDIA profile ({gpu_name}) [{precision.upper()}]"
-        if measured_bw is not None:
-            source += " + NumPy STREAM triad"
         cores, clock_hz = _probe_cpu_flops()
         return (
             HardwareSpec(
                 gpu_name or "NVIDIA GPU",
-                nvidia_flops,
+                peak_flops,
                 memory_bandwidth,
                 caches=nvidia_caches,
                 device_type="gpu",
@@ -724,10 +827,13 @@ def detect_hardware(
                 gpu_name,
                 cores,
                 clock_hz,
-                measured_bw,
-                nvidia_flops,
+                None,
+                peak_flops,
                 memory_bandwidth,
                 source,
+                device_flops,
+                device_bw,
+                device_source,
             ),
         )
 
@@ -738,6 +844,9 @@ def detect_hardware(
         )
 
     # --- CPU fallback ---
+    measured_bw = (
+        _measure_bandwidth_gb_s(size_mb=bandwidth_benchmark_mb) if benchmark_memory else None
+    )
     cores, clock_hz = _probe_cpu_flops()
     apple_cpu_flops = _apple_cpu_peak_flops(chip_name)
     cpu_info = (
@@ -746,24 +855,34 @@ def detect_hardware(
         else CpuInfo(chip_name, "NEON/AMX", _SCALAR_FLOP_PER_CYCLE)
     )
     if apple_cpu_flops is not None:
-        peak_flops = apple_cpu_flops * mult
+        estimated_flops = apple_cpu_flops * mult
     elif clock_hz:
         # Widest SIMD unit the CPU reports (2 FLOP/cycle scalar FMA without one).
-        peak_flops = cores * clock_hz * cpu_info.flop_per_cycle * mult
+        estimated_flops = cores * clock_hz * cpu_info.flop_per_cycle * mult
     else:
         # Unknown clock: assume 3 GHz, an upper bound for most server parts.
-        peak_flops = cores * 3e9 * cpu_info.flop_per_cycle * mult
+        estimated_flops = cores * 3e9 * cpu_info.flop_per_cycle * mult
+    peak_flops, flops_won = _at_least(estimated_flops, device_flops)
+    assert peak_flops is not None
 
     # Apple Silicon CPU and GPU share unified memory, so the CPU's bound is the
     # chip's published bandwidth: the NumPy triad reaches well
     # under half of it, while multi-threaded BLAS gets close.  Elsewhere the
-    # measurement is the only figure available.
-    if apple_bw and apple_cpu_flops is not None:
-        memory_bandwidth = max(apple_bw, (measured_bw or 0.0) * 1e9)
-    elif measured_bw is not None:
-        memory_bandwidth = measured_bw * 1e9
+    # measurements are the only figures available.
+    triad = measured_bw * 1e9 if measured_bw is not None else None
+    listed = apple_bw if (apple_bw and apple_cpu_flops is not None) else None
+    bandwidth, triad_won = _at_least(listed, triad)
+    bandwidth, bw_won = _at_least(bandwidth, device_bw)
+    if bw_won:
+        bandwidth_label = "measured on device"
+    elif triad_won:
+        bandwidth_label = "NumPy STREAM triad"
+    elif bandwidth is not None:
+        bandwidth_label = "table"
     else:
-        memory_bandwidth = apple_bw if apple_bw else 30e9
+        bandwidth, bandwidth_label = (apple_bw, "table") if apple_bw else (30e9, "default 30 GB/s")
+    assert bandwidth is not None
+    memory_bandwidth = bandwidth
     source = (
         f"CPU estimate ({cores} cores"
         + (f" @ {clock_hz / 1e9:.2f} GHz" if clock_hz else "")
@@ -772,10 +891,14 @@ def detect_hardware(
             if apple_cpu_flops is not None
             else f", {cpu_info.simd} {cpu_info.flop_per_cycle:g} FLOP/cycle/core"
         )
-        + f" [{precision.upper()}])"
+        + f" {precision_tag})"
+        + _provenance(
+            "measured on device" if flops_won else "estimate",
+            bandwidth_label,
+            measured,
+            measured_bw,
+        )
     )
-    if measured_bw is not None:
-        source += " + NumPy STREAM triad"
 
     if chip_name:
         cpu_name = f"{chip_name.split(' (')[0]} (CPU)"
@@ -791,5 +914,8 @@ def detect_hardware(
             peak_flops,
             memory_bandwidth,
             source,
+            device_flops,
+            device_bw,
+            device_source,
         ),
     )

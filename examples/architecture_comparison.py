@@ -597,9 +597,10 @@ def print_hardware(hardware: HardwareSpec, detection: Any) -> None:
     print("┌─ Hardware ──────────────────────────────────────────────────────────────────")
     print(f"│  Device          : {hardware.name}")
     print(f"│  Peak FP32       : {hardware.peak_flops / 1e12:.2f} TFLOP/s")
+    triad = detection.measured_bandwidth_gb_s  # CPU specs only
     print(
-        f"│  Peak bandwidth  : {hardware.memory_bandwidth / 1e9:.1f} GB/s  "
-        f"(STREAM triad: {detection.measured_bandwidth_gb_s:.1f} GB/s)"
+        f"│  Peak bandwidth  : {hardware.memory_bandwidth / 1e9:.1f} GB/s"
+        + (f"  (STREAM triad: {triad:.1f} GB/s)" if triad is not None else "")
     )
     print(f"│  Ridge point     : {hardware.ridge_point:.1f} FLOP/byte")
     print(f"│  Detection source: {detection.source}")
