@@ -556,8 +556,10 @@ def validate_predictor(
                 rp_err,
             )
         )
-    zs_cases = [c for c in cases if c.calibrated_seconds is not None]
-    rp_cases = [c for c in cases if c.replay_seconds is not None]
+    zs_predicted = [c.calibrated_seconds for c in cases if c.calibrated_seconds is not None]
+    zs_measured = [c.measured_seconds for c in cases if c.calibrated_seconds is not None]
+    rp_predicted = [c.replay_seconds for c in cases if c.replay_seconds is not None]
+    rp_measured = [c.measured_seconds for c in cases if c.replay_seconds is not None]
     roofline_mape = sum(
         abs(c.lower_bound_seconds - c.measured_seconds) / c.measured_seconds for c in cases
     ) / len(cases)
@@ -585,19 +587,11 @@ def validate_predictor(
         hardware=hardware,
         zero_shot_mape=sum(abs(e) for e in zs_errors) / len(zs_errors) if zs_errors else None,
         zero_shot_median_ape=median(abs(e) for e in zs_errors) if zs_errors else None,
-        zero_shot_rank_correlation=spearman(
-            [c.calibrated_seconds for c in zs_cases], [c.measured_seconds for c in zs_cases]
-        )
-        if zs_errors
-        else None,
+        zero_shot_rank_correlation=spearman(zs_predicted, zs_measured) if zs_errors else None,
         calibration_source=calibration_source,
         replay_mape=sum(abs(e) for e in rp_errors) / len(rp_errors) if rp_errors else None,
         replay_median_ape=median(abs(e) for e in rp_errors) if rp_errors else None,
-        replay_rank_correlation=spearman(
-            [c.replay_seconds for c in rp_cases], [c.measured_seconds for c in rp_cases]
-        )
-        if rp_errors
-        else None,
+        replay_rank_correlation=spearman(rp_predicted, rp_measured) if rp_errors else None,
     )
 
 
@@ -712,7 +706,7 @@ def run_validation_suite(
         )
     return validate_predictor(
         cases,
-        title=title or getattr(adapter, "name", "adapter"),
+        title=title or str(getattr(adapter, "name", "adapter")),
         hardware=hardware.name,
         calibration_source=calibration.source if calibration else None,
     )

@@ -69,12 +69,12 @@ class Measurement:
 
     def sync_overhead_warning(self, threshold: float = 0.10) -> str | None:
         """A warning when synchronising every sample is a visible share of it."""
-        ratio = self.sync_overhead_ratio
-        if ratio is None or ratio <= threshold:
+        overhead, ratio = self.sync_overhead_seconds, self.sync_overhead_ratio
+        if overhead is None or ratio is None or ratio <= threshold:
             return None
         return (
             f"Short samples: waiting for the device after each call adds about "
-            f"{self.sync_overhead_seconds * 1e6:.1f} µs, {ratio:.0%} of the "
+            f"{overhead * 1e6:.1f} µs, {ratio:.0%} of the "
             f"{self.median_seconds * 1e6:.1f} µs median. That is real single-call latency, "
             f"but not kernel cost: pass min_sample_seconds (e.g. 1e-3) to benchmark() "
             f"to time back-to-back calls per sample."

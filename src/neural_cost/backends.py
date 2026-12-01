@@ -70,10 +70,13 @@ class BackendComparison:
         base, other = by_name.get(self.baseline), by_name.get(platform)
         if base is None or other is None or not base.ok or not other.ok:
             return None
+        if base.median_seconds is None or other.median_seconds is None:  # implied by ok
+            return None
         return base.median_seconds / other.median_seconds
 
     def fastest(self) -> BackendResult | None:
-        return min((r for r in self.results if r.ok), key=lambda r: r.median_seconds, default=None)
+        timed = [r for r in self.results if r.ok]
+        return min(timed, key=lambda r: r.median_seconds or 0.0, default=None)
 
     def render(self) -> str:
         rows = [
@@ -81,7 +84,7 @@ class BackendComparison:
         ]
         failed = []
         for result in self.results:
-            if not result.ok:
+            if not result.ok or result.median_seconds is None:
                 failed.append(result)
                 rows.append((result.platform, "-", "-", "-", "-", "failed (see below)", "-"))
                 continue

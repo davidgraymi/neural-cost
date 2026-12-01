@@ -338,7 +338,7 @@ def analyze_gap(
         if callable(check) and (message := check()) is not None:
             findings.append(message)
 
-    layer_analyses = ()
+    layer_analyses: tuple[LayerGapAnalysis, ...] = ()
     if operations is not None:
         layer_analyses = analyze_layers_gap(operations, hardware)
         if layer_analyses:
@@ -1070,16 +1070,15 @@ def analyze_distributed_gap(
     )
 
     # 6. Memory capacity check:
-    memory_fit = True
-    if topology.device.memory_capacity is not None:
-        memory_fit = cost.per_device_total_memory_bytes <= topology.device.memory_capacity
+    capacity = topology.device.memory_capacity
+    memory_fit = capacity is None or cost.per_device_total_memory_bytes <= capacity
 
     # 7. Bottleneck identification:
     findings: list[str] = []
-    if not memory_fit:
+    if capacity is not None and not memory_fit:
         bottleneck = "out_of_memory"
         findings.append(
-            f"VRAM capacity exceeded: {cost.per_device_total_memory_bytes / 1e9:.2f} GB required vs {topology.device.memory_capacity / 1e9:.2f} GB available. Increase TP, PP, or switch to ZeRO-3/FSDP."
+            f"VRAM capacity exceeded: {cost.per_device_total_memory_bytes / 1e9:.2f} GB required vs {capacity / 1e9:.2f} GB available. Increase TP, PP, or switch to ZeRO-3/FSDP."
         )
     elif t_bubble > 0.3 * t_work and cost.pp_degree > 1:
         bottleneck = "pipeline_bubble"
