@@ -440,6 +440,7 @@ def _summaries(payload: dict) -> str:
                             f"`{s['device']}`",
                             variant,
                             f"gamma={spec['gamma']}, alpha={spec['acceptance_rate']}",
+                            _num(v.get("draft_target_ratio"), 2),
                             _num(v["effective_ms_per_token"]),
                             _num(v["baseline_ms_per_token"]),
                             f"{v['speedup']:.2f}×",
@@ -453,13 +454,14 @@ def _summaries(payload: dict) -> str:
                     "Device",
                     "Variant",
                     "Setting",
+                    "Draft/target step",
                     "ms/token (speculative)",
                     "ms/token (plain)",
                     "Speedup",
                     "Break-even alpha",
                 ],
                 rows,
-                "llllrrrr",
+                "llllrrrrr",
             )
         )
     return "\n\n".join(out) if len(out) > 1 else ""
