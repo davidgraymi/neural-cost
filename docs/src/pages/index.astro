@@ -142,17 +142,18 @@ attribution = <span class="f">attribute_gap</span>(
         </div>
         <div class="stats reveal">
           <div class="stat"><b>0 / 95</b><span>lower-bound violations</span></div>
-          <div class="stat"><b>95</b><span>workloads, 5 backends</span></div>
-          <div class="stat"><b>0.89–0.995</b><span>Spearman ρ, workload ranking</span></div>
-          <div class="stat"><b>2–22%</b><span>median error, best predictor</span></div>
+          <div class="stat"><b>95 / 95</b><span>workloads ran, 5 backends</span></div>
+          <div class="stat"><b>0.945–0.989</b><span>Spearman ρ, best predictor</span></div>
+          <div class="stat"><b>15–29%</b><span>median error, best predictor</span></div>
         </div>
         <div class="table-wrap reveal">
           <table>
-            <caption>Apple M3. Mean absolute percentage error, median in parentheses. Best predictor per backend in bold.</caption>
+            <caption>Apple M3 (8-core CPU, 10-core GPU, 16 GiB), fp32 inference, batch 1–128 by workload, median of 40 timed runs after 15 warm-up runs. Mean absolute percentage error, median in parentheses. Best predictor per backend in bold.</caption>
             <thead>
               <tr>
                 <th scope="col">Backend</th>
                 <th scope="col" class="num">Bound violations</th>
+                <th scope="col" class="num">Timing CV</th>
                 <th scope="col" class="num">Zero-shot MAPE</th>
                 <th scope="col" class="num">Op-replay MAPE</th>
                 <th scope="col" class="num">LOO fit MAPE</th>
@@ -160,15 +161,15 @@ attribution = <span class="f">attribute_gap</span>(
               </tr>
             </thead>
             <tbody>
-              <tr><th scope="row" style="background:none;color:var(--fg)">PyTorch eager, CPU</th><td class="num">0 / 23</td><td class="num">63% (68%)</td><td class="num"><strong>25% (18%)</strong></td><td class="num">51% (52%)</td><td class="num">0.987</td></tr>
-              <tr><th scope="row" style="background:none;color:var(--fg)">PyTorch eager, MPS</th><td class="num">0 / 23</td><td class="num">29% (20%)</td><td class="num">29% (14%)</td><td class="num"><strong>21% (12%)</strong></td><td class="num">0.936</td></tr>
-              <tr><th scope="row" style="background:none;color:var(--fg)">JAX jit, CPU</th><td class="num">0 / 13</td><td class="num">63% (76%)</td><td class="num">n/a</td><td class="num"><strong>5% (2%)</strong></td><td class="num">0.995</td></tr>
-              <tr><th scope="row" style="background:none;color:var(--fg)">JAX jit, MPS</th><td class="num">0 / 13</td><td class="num">26% (20%)</td><td class="num">n/a</td><td class="num"><strong>21% (16%)</strong></td><td class="num">0.951</td></tr>
-              <tr><th scope="row" style="background:none;color:var(--fg)">TensorFlow graph, CPU</th><td class="num">0 / 23</td><td class="num">n/a</td><td class="num">n/a</td><td class="num"><strong>22% (22%)</strong></td><td class="num">0.954</td></tr>
+              <tr><th scope="row" style="background:none;color:var(--fg)">PyTorch eager, CPU</th><td class="num">0 / 23</td><td class="num">0.2–3.1%</td><td class="num">62% (67%)</td><td class="num"><strong>24% (17%)</strong></td><td class="num">51% (52%)</td><td class="num">0.987</td></tr>
+              <tr><th scope="row" style="background:none;color:var(--fg)">PyTorch eager, MPS</th><td class="num">0 / 23</td><td class="num">0.6–4.3%</td><td class="num">64% (20%)</td><td class="num">57% (16%)</td><td class="num"><strong>41% (24%)</strong></td><td class="num">0.945</td></tr>
+              <tr><th scope="row" style="background:none;color:var(--fg)">JAX jit, CPU</th><td class="num">0 / 13</td><td class="num">0.5–6.8%</td><td class="num"><strong>45% (29%)</strong></td><td class="num">n/a</td><td class="num">67% (40%)</td><td class="num">0.989</td></tr>
+              <tr><th scope="row" style="background:none;color:var(--fg)">JAX jit, MPS</th><td class="num">0 / 13</td><td class="num">0.5–11.9%</td><td class="num">20% (13%)</td><td class="num">n/a</td><td class="num"><strong>18% (15%)</strong></td><td class="num">0.956</td></tr>
+              <tr><th scope="row" style="background:none;color:var(--fg)">TensorFlow graph, CPU</th><td class="num">0 / 23</td><td class="num">0.4–4.4%</td><td class="num">n/a</td><td class="num">n/a</td><td class="num"><strong>22% (22%)</strong></td><td class="num">0.954</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="note reveal">Most of the remaining error is eager-LSTM decomposition and composition effects that only appear when ops run together, which is what the <code>residual</code> component isolates. Every per-workload number is in <a href="https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/VALIDATION_REPORT.md">VALIDATION_REPORT.md</a>. Run it on your own hardware with <code>python benchmarks/run.py --suites validation</code>.</p>
+        <p class="note reveal">The bound is loose: the median workload runs at 7–24% of the roofline, across all 95 workloads. On MPS a few badly predicted workloads pull the mean well above the median. Composition effects that only appear when ops run together are what the <code>residual</code> component isolates. Every per-workload number is in the run's <a href="https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39/REPORT.md">REPORT.md</a>. Run it on your own hardware with <code>python benchmarks/run.py --suites validation</code>.</p>
       </div>
     </section>
 

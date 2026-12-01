@@ -62,7 +62,8 @@ embedding lookup, multi-head attention, and common elementwise inference graphs,
 alongside `softmax`, `layernorm`, `batchnorm`, and `pooling`.  Recurrent layers
 (RNN, GRU, LSTM) are modelled as one input→hidden GEMM over all timesteps plus
 T sequential hidden→hidden GEMMs.  The published validation covers single-device
-eager PyTorch (CPU, MPS) and jitted JAX on one Apple M3; CUDA results come from
+eager PyTorch (CPU, MPS), jitted JAX (CPU, MPS) and graph-mode TensorFlow (CPU)
+on one Apple M3; CUDA results come from
 running `python benchmarks/run.py --suites validation` on such a machine, and the analytical
 LLM-serving and distributed models (MoE, paged attention, continuous batching,
 3D parallelism) are not yet validated against measured systems.  Static training storage includes gradients

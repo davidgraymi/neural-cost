@@ -13,6 +13,12 @@
 `docs/src/content/docs/benchmarks.md` for the schema and how to produce new
 results, including free CUDA runs on Colab or Kaggle.
 
+## Current results
+
+| Run | Contents |
+|---|---|
+| `apple-m3/20261130T234313Z-28daa39/` | Full `run.py` (models, llm, validation) for PyTorch, JAX and TensorFlow on an Apple M3 CPU and GPU (MPS) at `28daa39`: 275 cases ran, 0 errors, 0 bound violations |
+
 ## Archived results (old format)
 
 These predate the unified runner. They were produced by the separate CPU, GPU,
@@ -22,5 +28,5 @@ before comparing.
 
 | Directory | Contents | Produced |
 |---|---|---|
-| `apple-m3/` | Validation (torch CPU/MPS, JAX CPU/MPS, TF CPU), CPU sweep (torch, JAX, TF), MPS sweep (torch, JAX; batches that do not fit in 16 GB skipped) and the LLM benchmark, with reports and figures | 2026-11-23: validation, CPU and LLM at `cb36a1c`; MPS sweep with the memory fix in `5b8cbb1`. The JAX and TensorFlow CPU records and the JAX MPS records predate the shared model configs (#86) and ran smaller networks than PyTorch |
+| `apple-m3/` (the top-level files, not the timestamped run folder) | Validation (torch CPU/MPS, JAX CPU/MPS, TF CPU), CPU sweep (torch, JAX, TF), MPS sweep (torch, JAX; batches that do not fit in 16 GB skipped) and the LLM benchmark, with reports and figures | 2026-11-23: validation, CPU and LLM at `cb36a1c`; MPS sweep with the memory fix in `5b8cbb1`. The JAX and TensorFlow CPU records and the JAX MPS records predate the shared model configs (#86) and ran smaller networks than PyTorch |
 | `tesla-t4/` | Quick validation (torch CUDA/CPU, JAX GPU/CPU, TF GPU) on a Colab T4 | 2026-11-24 at `fa0e978` |
