@@ -481,10 +481,15 @@ than its lowest valid bound (cache-aware when the working set fits in cache),
 which would falsify the model. Suite-specific values are in `extra`."""
 
 
+#: Hand-written notes kept next to ``results.json`` (diagnoses of anomalies, upstream
+#: issues). ``render`` copies them into ``REPORT.md`` so ``regenerate`` keeps them.
+NOTES_FILE = "NOTES.md"
+
+
 def render(
     payload: dict, figure_paths: dict[str, Path] | None = None, out_dir: Path | None = None
 ) -> str:
-    """The full Markdown report."""
+    """The full Markdown report, including ``out_dir/NOTES.md`` when it exists."""
     parts = [_header(payload), _devices(payload), _coverage(payload["results"])]
     violations = [r for r in payload["results"] if r.get("bound_violation")]
     if violations:
@@ -498,6 +503,9 @@ def render(
             rel = path.relative_to(out_dir) if out_dir is not None else path
             figures.append(f"![{title}]({rel.as_posix()})")
         parts.append("\n\n".join(figures))
+    notes = out_dir / NOTES_FILE if out_dir is not None else None
+    if notes is not None and notes.is_file():
+        parts.append("## Notes\n\n" + notes.read_text(encoding="utf-8").strip())
     parts += [_summaries(payload), _results(payload), _columns()]
     return "\n\n".join(p for p in parts if p) + "\n"
 
