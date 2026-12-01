@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "neural-cost"
-version = "0.20.0"
+version = "0.21.0"
 description = "Theoretical and measured memory/compute analysis for neural networks."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -68,7 +68,7 @@ jax-mps = [
   "jax-mps>=0.11,<0.12; python_version >= '3.12'",
 ]
 tensorflow = ["tensorflow>=2.12"]
-dev = ["pytest>=7.4", "ruff>=0.4"]
+dev = ["pytest>=7.4", "ruff>=0.17", "mypy>=2.4"]
 
 [project.scripts]
 neural-cost = "neural_cost.cli:main"
@@ -105,6 +105,78 @@ line-ending = "auto"
 [tool.ruff.lint]
 extend-select = ["I", "BLE"]
 ignore = ["E501"]
+
+[tool.mypy]
+files = ["src/neural_cost"]
+python_version = "3.11"
+# torch, jax, tensorflow and numpy are optional and untyped from mypy's point of view.
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_unused_configs = true
+warn_redundant_casts = true
+
+# Baseline: error codes these modules raised when mypy was introduced. Everything else
+# (new modules, new error codes) is checked. Fix a module, then delete its entry; mypy
+# does not flag a stale entry, so remove codes as soon as they stop appearing.
+[[tool.mypy.overrides]]
+module = "neural_cost.adapters._torch_replay"
+disable_error_code = ["arg-type"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.adapters.jax"
+disable_error_code = ["arg-type"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.adapters.tensorflow"
+disable_error_code = ["arg-type", "assignment", "attr-defined"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.adapters.torch"
+disable_error_code = ["arg-type", "assignment", "attr-defined", "no-redef"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.analysis"
+disable_error_code = ["assignment", "operator"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.backends"
+disable_error_code = ["arg-type", "operator", "return-value"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.canonical"
+disable_error_code = ["arg-type"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.checkpointing"
+disable_error_code = ["operator"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.cli.benchmark_cmd"
+disable_error_code = ["assignment", "dict-item", "misc"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.cli.hardware_cmd"
+disable_error_code = ["assignment"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.estimate"
+disable_error_code = ["arg-type"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.hardware_detect"
+disable_error_code = ["attr-defined"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.pipeline"
+disable_error_code = ["union-attr"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.profiler"
+disable_error_code = ["operator"]
+
+[[tool.mypy.overrides]]
+module = "neural_cost.validation"
+disable_error_code = ["arg-type", "misc"]
 
 [dependency-groups]
 dev = [

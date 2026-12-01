@@ -41,7 +41,7 @@ Framework adapters are optional extras, keeping `neural-cost` lightweight with z
 | **JAX on Apple Silicon (MPS)** | `pip install "neural-cost[jax-mps]"` | Community PJRT plugin that runs JAX on the Apple GPU through MLX (`JAX_PLATFORMS=mps`); pins jax/jaxlib 0.11.x, Python ≥ 3.12 |
 | **TensorFlow** | `pip install "neural-cost[tensorflow]"` | TensorFlow / Keras layer adapter |
 | **All Frameworks** | `pip install "neural-cost[torch,jax,tensorflow]"` | All supported deep learning framework adapters |
-| **Development** | `pip install "neural-cost[dev]"` | Test suite (`pytest`) & code style tools (`ruff`) |
+| **Development** | `pip install "neural-cost[dev]"` | Test suite (`pytest`), linter and formatter (`ruff`) & type checker (`mypy`) |
 
 ### Development & Source Installation
 
@@ -1292,9 +1292,17 @@ make format
 
 # Check formatting and linting without modifying files:
 python scripts/format.py --check
-# Or:
+
+# Type check src/neural_cost with mypy:
+mypy
+# Or run both checks, as CI does:
 make check
 ```
+
+The formatter and linter cover `src`, `tests`, `scripts`, `benchmarks` and `examples`.
+mypy checks `src/neural_cost`. A few modules still carry a baseline of tolerated error
+codes in `pyproject.toml` (`[[tool.mypy.overrides]]`). When you fix a module, delete its
+entry so the fix stays fixed.
 
 ## Versioning & Releases
 

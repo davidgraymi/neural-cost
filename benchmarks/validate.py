@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Workloads of the ``validation`` suite: does neural-cost predict real runtimes?
 
 For each framework and device the suite (``benchmarks/suites/validation.py``)
@@ -27,7 +28,7 @@ for _path in (ROOT, ROOT / "src"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from neural_cost import Workload  # noqa: E402
+from neural_cost import Workload
 
 #: (family, widths/sizes, batches) of each framework's workloads, full and quick.
 #: JAX has no hand-written CNN or LSTM: its section covers MLP and Transformer.
@@ -266,7 +267,7 @@ def tf_workloads(quick: bool, device: str = "/CPU:0") -> list[Workload]:
     batches = (1, 64) if quick else (1, 16, 128)
     for w in widths:
         for b in batches:
-            mlp = lambda w=w: keras.Sequential(  # noqa: E731
+            mlp = lambda w=w: keras.Sequential(
                 [
                     keras.Input((w,)),
                     keras.layers.Dense(w, activation="gelu"),
@@ -278,7 +279,7 @@ def tf_workloads(quick: bool, device: str = "/CPU:0") -> list[Workload]:
 
     for img in (32,) if quick else (32, 64):
         for b in (1, 16) if quick else (1, 8, 32):
-            cnn = lambda img=img: keras.Sequential(  # noqa: E731
+            cnn = lambda img=img: keras.Sequential(
                 [
                     keras.Input((img, img, 3)),
                     keras.layers.Conv2D(32, 3, padding="same", activation="relu"),
@@ -292,7 +293,7 @@ def tf_workloads(quick: bool, device: str = "/CPU:0") -> list[Workload]:
 
     for d in (128,) if quick else (128, 256):
         for b in (1, 16):
-            lstm = lambda d=d: keras.Sequential(  # noqa: E731
+            lstm = lambda d=d: keras.Sequential(
                 [
                     keras.Input((32, d)),
                     keras.layers.LSTM(d, return_sequences=True),

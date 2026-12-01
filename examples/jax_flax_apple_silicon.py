@@ -78,8 +78,10 @@ def profile() -> None:
     # Device-aware spec: the CPU is scored against the CPU, MPS against the GPU.
     # Backends without a spec-table entry are measured on the device instead.
     hardware, _ = adapter.hardware(device, benchmark_memory=False)
-    print(f"hardware: {hardware.name} [{hardware.device_type}] "
-          f"{hardware.peak_flops / 1e12:.2f} TFLOP/s, {hardware.memory_bandwidth / 1e9:.0f} GB/s")
+    print(
+        f"hardware: {hardware.name} [{hardware.device_type}] "
+        f"{hardware.peak_flops / 1e12:.2f} TFLOP/s, {hardware.memory_bandwidth / 1e9:.0f} GB/s"
+    )
 
     operations = adapter.operations(apply_fn, (variables, obs))
     measurement = adapter.benchmark(apply_fn, variables, obs, warmup=5, repeats=20)
@@ -92,7 +94,9 @@ def profile() -> None:
     )
     # Grouping by Flax module scope shows whether GroupNorm or Conv dominates.
     print(gap.render(top=8, group_by_scope=True))
-    print(f"(batch {BATCH}, {len(measurement.samples_seconds)} timed runs, device {measurement.device})")
+    print(
+        f"(batch {BATCH}, {len(measurement.samples_seconds)} timed runs, device {measurement.device})"
+    )
 
 
 def compare(platforms: str) -> None:

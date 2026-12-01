@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 import jax
-import jax.lax as lax
 import jax.nn as jnn
 import jax.numpy as jnp
+from jax import lax
 
 from .configs import (
     CONVNEXT,
@@ -19,7 +19,6 @@ from .configs import (
     VIT_MLP_RATIO,
     scale_config,
 )
-
 
 # ---------------------------------------------------------------------------
 # Building blocks.  Each mirrors the PyTorch module of the same name in

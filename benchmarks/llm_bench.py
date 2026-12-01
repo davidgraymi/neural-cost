@@ -25,10 +25,8 @@ if str(REPO_ROOT / "src") not in sys.path:
 from neural_cost import (
     HardwareSpec,
     detect_hardware,
-    estimate_continuous_batch_iteration,
     estimate_moe,
     estimate_paged_attention,
-    estimate_speculative_decoding,
 )
 
 
@@ -146,7 +144,6 @@ def benchmark_llm_prefill(
     repeats: int = 15,
 ) -> PrefillMetrics:
     """Benchmark LLM prefill phase across prompt context."""
-    import torch
 
     head_dim = embed_dim // num_heads
 
@@ -186,7 +183,6 @@ def benchmark_llm_decode(
     hardware: HardwareSpec | None = None,
 ) -> DecodeMetrics:
     """Benchmark token-by-token autoregressive decoding with KV cache."""
-    import torch
 
     head_dim = embed_dim // num_heads
 
@@ -211,7 +207,9 @@ def benchmark_llm_decode(
     if hardware is None:
         hardware, _ = detect_hardware(device="cpu")  # the models run on CPU tensors
 
-    bw_util = (achieved_gbw * 1e9) / hardware.memory_bandwidth if hardware.memory_bandwidth > 0 else 0.0
+    bw_util = (
+        (achieved_gbw * 1e9) / hardware.memory_bandwidth if hardware.memory_bandwidth > 0 else 0.0
+    )
 
     return DecodeMetrics(
         prompt_len=prompt_len,
@@ -250,21 +248,23 @@ def build_moe(
 ) -> Any:
     """A top-k routed mixture-of-experts layer (router + SiLU MLP experts)."""
     import torch
-    import torch.nn as nn
     import torch.nn.functional as F
+    from torch import nn
 
     class SyntheticMoE(nn.Module):
         def __init__(self, d: int, h: int, e: int, k: int):
             super().__init__()
             self.router = nn.Linear(d, e, bias=False)
-            self.experts = nn.ModuleList([
-                nn.Sequential(
-                    nn.Linear(d, h, bias=False),
-                    nn.SiLU(),
-                    nn.Linear(h, d, bias=False),
-                )
-                for _ in range(e)
-            ])
+            self.experts = nn.ModuleList(
+                [
+                    nn.Sequential(
+                        nn.Linear(d, h, bias=False),
+                        nn.SiLU(),
+                        nn.Linear(h, d, bias=False),
+                    )
+                    for _ in range(e)
+                ]
+            )
             self.k = k
 
         def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -320,9 +320,7 @@ def benchmark_moe_decode(
     if hardware is None:
         hardware, _ = detect_hardware(device="cpu")  # the models run on CPU tensors
     bw_util = (
-        (achieved_gbw * 1e9) / hardware.memory_bandwidth
-        if hardware.memory_bandwidth > 0
-        else 0.0
+        (achieved_gbw * 1e9) / hardware.memory_bandwidth if hardware.memory_bandwidth > 0 else 0.0
     )
 
     return MoEDecodeMetrics(
@@ -452,7 +450,6 @@ def benchmark_paged_attention(
     hardware: HardwareSpec | None = None,
 ) -> PagedAttentionMetrics:
     """Benchmark empirical latency and memory traffic of a PagedAttention decode step."""
-    import torch
 
     head_dim = embed_dim // num_heads
     kv_heads = num_heads if num_kv_heads is None else int(num_kv_heads)
@@ -479,9 +476,7 @@ def benchmark_paged_attention(
     if hardware is None:
         hardware, _ = detect_hardware(device="cpu")  # the models run on CPU tensors
     bw_util = (
-        (achieved_gbw * 1e9) / hardware.memory_bandwidth
-        if hardware.memory_bandwidth > 0
-        else 0.0
+        (achieved_gbw * 1e9) / hardware.memory_bandwidth if hardware.memory_bandwidth > 0 else 0.0
     )
 
     return PagedAttentionMetrics(

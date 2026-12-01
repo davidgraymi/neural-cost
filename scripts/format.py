@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-DEFAULT_PATHS = ["src", "tests", "scripts"]
+DEFAULT_PATHS = ["src", "tests", "scripts", "benchmarks", "examples"]
 
 
 def run_command(cmd: list[str], cwd: Path) -> int:

@@ -27,9 +27,17 @@ make format
 
 # Check formatting and linting without modifying files:
 python scripts/format.py --check
-# Or:
+
+# Type check src/neural_cost with mypy:
+mypy
+# Or run both checks, as CI does:
 make check
 ```
+
+The formatter and linter cover `src`, `tests`, `scripts`, `benchmarks` and `examples`.
+mypy checks `src/neural_cost`. A few modules still carry a baseline of tolerated error
+codes in `pyproject.toml` (`[[tool.mypy.overrides]]`). When you fix a module, delete its
+entry so the fix stays fixed.
 
 ## Versioning & Releases
 

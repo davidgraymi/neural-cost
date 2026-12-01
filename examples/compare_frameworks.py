@@ -30,18 +30,18 @@ from neural_cost.adapters import JaxAdapter, TensorFlowAdapter, TorchAdapter
 from neural_cost.adapters.base import FrameworkAdapter
 from neural_cost.hardware_detect import detect_hardware
 
-
 # ---------------------------------------------------------------------------
 # Data model
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class Result:
     framework: str
-    shape_label: str           # e.g. "64×1024×1024"
+    shape_label: str  # e.g. "64×1024×1024"
     flops: int
     bytes_moved: int
-    arith_intensity: float     # FLOP/byte
+    arith_intensity: float  # FLOP/byte
     median_ms: float
     stddev_ms: float
     efficiency: float
@@ -53,6 +53,7 @@ class Result:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def installed(name: str) -> bool:
     return importlib.util.find_spec(name) is not None
@@ -98,9 +99,9 @@ def evaluate(
 # Workload shapes: (batch_size, in_features, out_features)
 # Small batch  → memory-bound; large batch → compute-bound
 SHAPES: list[tuple[int, int, int]] = [
-    (1,   1024, 1024),
-    (16,  1024, 1024),
-    (64,  1024, 1024),
+    (1, 1024, 1024),
+    (16, 1024, 1024),
+    (64, 1024, 1024),
     (256, 1024, 1024),
 ]
 
@@ -116,8 +117,9 @@ def run_torch(hardware: HardwareSpec) -> list[Result]:
     for batch, k, n in SHAPES:
         model = torch.nn.Linear(k, n, bias=False).eval()
         inputs = (torch.ones((batch, k)),)
-        results.append(evaluate("PyTorch", _label(batch, k, n), model, inputs,
-                                TorchAdapter(), hardware))
+        results.append(
+            evaluate("PyTorch", _label(batch, k, n), model, inputs, TorchAdapter(), hardware)
+        )
     return results
 
 
@@ -128,12 +130,11 @@ def run_jax(hardware: HardwareSpec) -> list[Result]:
     for batch, k, n in SHAPES:
         weight = jnp.ones((k, n))
 
-        def model(x: Any, w: Any = weight) -> Any:  # noqa: ANN001
+        def model(x: Any, w: Any = weight) -> Any:
             return jnp.matmul(x, w)
 
         inputs = (jnp.ones((batch, k)), weight)
-        results.append(evaluate("JAX", _label(batch, k, n), model, inputs,
-                                JaxAdapter(), hardware))
+        results.append(evaluate("JAX", _label(batch, k, n), model, inputs, JaxAdapter(), hardware))
     return results
 
 
@@ -144,8 +145,11 @@ def run_tensorflow(hardware: HardwareSpec) -> list[Result]:
     for batch, k, n in SHAPES:
         model = tf.keras.Sequential([tf.keras.layers.Dense(n, use_bias=False)])
         inputs = (tf.ones((batch, k)),)
-        results.append(evaluate("TensorFlow", _label(batch, k, n), model, inputs,
-                                TensorFlowAdapter(), hardware))
+        results.append(
+            evaluate(
+                "TensorFlow", _label(batch, k, n), model, inputs, TensorFlowAdapter(), hardware
+            )
+        )
     return results
 
 
@@ -161,14 +165,17 @@ def _bar(fraction: float, width: int = 20) -> str:
     return "█" * filled + "░" * (width - filled)
 
 
-def print_hardware_header(hardware: HardwareSpec, detection_source: str,
-                          measured_bw: float) -> None:
+def print_hardware_header(
+    hardware: HardwareSpec, detection_source: str, measured_bw: float
+) -> None:
     print()
     print("┌─ Hardware ─────────────────────────────────────────────────────────────────")
     print(f"│  Chip / device   : {hardware.name}")
     print(f"│  Peak FP32       : {hardware.peak_flops / 1e12:.2f} TFLOP/s")
-    print(f"│  Peak bandwidth  : {hardware.memory_bandwidth / 1e9:.1f} GB/s  "
-          f"(measured NumPy STREAM: {measured_bw:.1f} GB/s)")
+    print(
+        f"│  Peak bandwidth  : {hardware.memory_bandwidth / 1e9:.1f} GB/s  "
+        f"(measured NumPy STREAM: {measured_bw:.1f} GB/s)"
+    )
     print(f"│  Ridge point     : {hardware.ridge_point:.1f} FLOP/byte")
     print(f"│  Source          : {detection_source}")
     print("└────────────────────────────────────────────────────────────────────────────")
@@ -176,10 +183,20 @@ def print_hardware_header(hardware: HardwareSpec, detection_source: str,
 
 
 def print_results(results: list[Result], hardware: HardwareSpec) -> None:
-    col = dict(
-        fw=12, shape=14, flops=14, bw=10, ai=8, med=10, sd=8,
-        eff=8, bar=22, gflops=10, gbw=10, bot=8,
-    )
+    col = {
+        "fw": 12,
+        "shape": 14,
+        "flops": 14,
+        "bw": 10,
+        "ai": 8,
+        "med": 10,
+        "sd": 8,
+        "eff": 8,
+        "bar": 22,
+        "gflops": 10,
+        "gbw": 10,
+        "bot": 8,
+    }
 
     header = (
         f"{'framework':<{col['fw']}} "
@@ -225,11 +242,15 @@ def print_results(results: list[Result], hardware: HardwareSpec) -> None:
         )
 
     print(_SEP)
-    print("  AI = arithmetic intensity (FLOP/byte).  "
-          f"Ridge point = {hardware.ridge_point:.1f} FLOP/byte  "
-          "(above → compute-bound, below → memory-bound)")
-    print("  *Efficiency >100% means the hardware spec is slower than your actual "
-          "chip; use --peak-flops / --memory-bandwidth to calibrate.")
+    print(
+        "  AI = arithmetic intensity (FLOP/byte).  "
+        f"Ridge point = {hardware.ridge_point:.1f} FLOP/byte  "
+        "(above → compute-bound, below → memory-bound)"
+    )
+    print(
+        "  *Efficiency >100% means the hardware spec is slower than your actual "
+        "chip; use --peak-flops / --memory-bandwidth to calibrate."
+    )
     print()
 
 
@@ -245,9 +266,11 @@ def print_summary(results: list[Result]) -> None:
         mean_eff = mean(effs)
         best = max(rs, key=lambda r: r.efficiency)
         worst = min(rs, key=lambda r: r.efficiency)
-        print(f"│  {fw:<12}  mean efficiency {mean_eff:.1%}  "
-              f"best {best.efficiency:.1%} @ {best.shape_label}  "
-              f"worst {worst.efficiency:.1%} @ {worst.shape_label}")
+        print(
+            f"│  {fw:<12}  mean efficiency {mean_eff:.1%}  "
+            f"best {best.efficiency:.1%} @ {best.shape_label}  "
+            f"worst {worst.efficiency:.1%} @ {worst.shape_label}"
+        )
     print("└────────────────────────────────────────────────────────────────────────────")
     print()
 
@@ -256,19 +279,32 @@ def print_summary(results: list[Result]) -> None:
 # Entry point
 # ---------------------------------------------------------------------------
 
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--peak-flops", type=float, default=None,
-                        help="Override peak FP32 FLOP/s (e.g. 3.6e12)")
-    parser.add_argument("--memory-bandwidth", type=float, default=None,
-                        help="Override memory bandwidth in bytes/s (e.g. 100e9)")
-    parser.add_argument("--bw-bench-mb", type=int, default=256,
-                        help="Working-set size in MiB for the bandwidth benchmark (default 256)")
-    parser.add_argument("--warmup", type=int, default=10,
-                        help="Framework warm-up iterations per shape (default 10)")
-    parser.add_argument("--repeats", type=int, default=30,
-                        help="Timed iterations per shape (default 30)")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--peak-flops", type=float, default=None, help="Override peak FP32 FLOP/s (e.g. 3.6e12)"
+    )
+    parser.add_argument(
+        "--memory-bandwidth",
+        type=float,
+        default=None,
+        help="Override memory bandwidth in bytes/s (e.g. 100e9)",
+    )
+    parser.add_argument(
+        "--bw-bench-mb",
+        type=int,
+        default=256,
+        help="Working-set size in MiB for the bandwidth benchmark (default 256)",
+    )
+    parser.add_argument(
+        "--warmup", type=int, default=10, help="Framework warm-up iterations per shape (default 10)"
+    )
+    parser.add_argument(
+        "--repeats", type=int, default=30, help="Timed iterations per shape (default 30)"
+    )
     args = parser.parse_args()
 
     # --- Hardware detection ---
@@ -284,9 +320,9 @@ def main() -> None:
 
     # --- Run frameworks ---
     runners = [
-        ("torch",       run_torch),
-        ("jax",         run_jax),
-        ("tensorflow",  run_tensorflow),
+        ("torch", run_torch),
+        ("jax", run_jax),
+        ("tensorflow", run_tensorflow),
     ]
     all_results: list[Result] = []
     for package, runner in runners:
