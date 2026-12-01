@@ -50,7 +50,7 @@ jobs:
 
       - name: Download the built package
         if: inputs.dist-artifact != ''
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.dist-artifact }}
           path: dist/
