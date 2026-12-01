@@ -50,6 +50,9 @@ every case identically:
 * **Same grid on every device.** The CPU and every accelerator run the same
   workloads, batches and variants. `eager` is the model called directly;
   `compiled` is `torch.compile`, `jax.jit` or `tf.function(jit_compile=True)`.
+  XLA's CPU backend runs depthwise convolutions slowly, so compiling a
+  depthwise-heavy model such as ConvNeXt can make it slower than eager in
+  TensorFlow (see [Apple M3](#apple-m3)).
 * **Same roofline.** Each device's `HardwareSpec` is detected once per run and
   shared by every framework and suite (override it with
   `--spec cuda:312e12:2.0e12`).
@@ -178,7 +181,28 @@ each with an open issue:
   `torch.compile` is 2–3× slower than eager at batch 1 and 4:
   [#120](https://github.com/davidgraymi/neural-cost/issues/120).
 * TensorFlow-compiled ConvNeXt is about 2× slower than eager on the CPU at
-  batch 4 and above: [#121](https://github.com/davidgraymi/neural-cost/issues/121).
+  batch 4 and above ([#121](https://github.com/davidgraymi/neural-cost/issues/121)).
+  The cause is XLA's CPU backend. It has no fast kernel for depthwise
+  convolutions, so each 7×7 depthwise layer runs about 6× slower under
+  `jit_compile=True` than in TensorFlow's own kernel. On an M1 at batch 4,
+  stage-1 shape (56×56×96), it takes 19.5 ms under XLA and 3.2 ms in a plain
+  `tf.function`. XLA still makes the LayerNorm and GELU layers faster, but
+  ConvNeXt has 18 depthwise layers, enough to cancel that gain. The
+  benchmark's setup is not the problem:
+  * Plain `tf.function` (no XLA) avoids the slowdown: 165 ms against 260 ms
+    eager and 271 ms XLA for the full model at batch 4. It loses to XLA on
+    every other model (FF DNN, ViT and Transformer are 1.2–1.6× faster under
+    XLA), so `compiled` stays `jit_compile=True`, the same compiler as `jax.jit`.
+  * The optimized HLO sends the depthwise convolution
+    (`feature_group_count=96`) to a YNNPACK fusion. Turning YNNPACK off with
+    `--xla_cpu_experimental_ynn_fusion_type=` makes it slower (42 ms).
+    `--xla_cpu_use_xnnpack=false`, `--xla_cpu_use_acl=true` and
+    `--xla_cpu_use_thunk_runtime=false` make no difference.
+  * The `Empty bitcode string provided for eigen` warning is unrelated. The
+    slow operation never goes through Eigen.
+  * JAX uses the same XLA kernel in both of its modes (about 19 ms for the
+    same layer, eager and `jax.jit`), so JAX ConvNeXt has no compiled-vs-eager
+    gap on the CPU. Its convolutions are simply slow in both modes.
 * Peak memory is recorded as 0 for every MPS and TensorFlow case:
   [#122](https://github.com/davidgraymi/neural-cost/issues/122).
 * Memory bandwidth is the CPU STREAM figure on both devices instead of
