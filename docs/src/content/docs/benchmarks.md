@@ -106,6 +106,10 @@ compiled-vs-eager speedups, the accelerator-vs-CPU crossover batch, validation
 error rates, speculative-decoding speedups, then one table per suite and
 device with the same columns.
 
+To explain an anomaly in a run, write a `NOTES.md` next to its `results.json`.
+`REPORT.md` includes it under *Notes*, and `--report` keeps it when it rebuilds
+the report.
+
 ### GPU-vs-CPU crossover
 
 When a run includes the CPU and an accelerator, `REPORT.md` lists, for each
@@ -179,7 +183,12 @@ each with an open issue:
   [#119](https://github.com/davidgraymi/neural-cost/issues/119).
 * PyTorch ConvNeXt on the CPU slows down 14× from batch 4 to batch 16, and
   `torch.compile` is 2–3× slower than eager at batch 1 and 4:
-  [#120](https://github.com/davidgraymi/neural-cost/issues/120).
+  [#120](https://github.com/davidgraymi/neural-cost/issues/120). Both come from
+  PyTorch: the macOS arm64 wheel has no oneDNN, so the depthwise convolution
+  runs one channel at a time, PyTorch moves those calls to the slower NNPACK
+  from batch 16, and Inductor's `channels_last` layout optimization makes the
+  same calls slower. The run's `REPORT.md` has the profile and workarounds
+  under *Notes*.
 * TensorFlow-compiled ConvNeXt is about 2× slower than eager on the CPU at
   batch 4 and above ([#121](https://github.com/davidgraymi/neural-cost/issues/121)).
   The cause is XLA's CPU backend. It has no fast kernel for depthwise

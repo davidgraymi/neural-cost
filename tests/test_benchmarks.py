@@ -344,6 +344,35 @@ def test_noise_just_under_the_bound_is_not_a_violation():
     assert violation(bound * 0.5) is True
 
 
+@pytest.mark.parametrize("grouped", [True, False])
+def test_moe_routes_tokens_to_their_top_k_experts(grouped):
+    torch = pytest.importorskip("torch")
+    from benchmarks.llm_bench import build_moe
+
+    torch.manual_seed(0)
+    moe = build_moe(embed_dim=16, expert_hidden_dim=32, num_experts=4, top_k=2)
+    if grouped and not moe.grouped:
+        pytest.skip("torch._grouped_mm is not available")
+    moe.grouped = grouped
+    x = torch.randn(3, 2, 16)
+
+    # Reference: run every token through each of its chosen experts one at a time.
+    flat = x.reshape(-1, 16)
+    probs = torch.softmax(moe.router(flat), dim=-1)
+    weights, indices = torch.topk(probs, 2, dim=-1)
+    expected = torch.zeros_like(flat)
+    for t in range(flat.shape[0]):
+        for slot in range(2):
+            e = int(indices[t, slot])
+            hidden = torch.nn.functional.silu(moe.w_in[e] @ flat[t])
+            expected[t] += weights[t, slot] * (moe.w_out[e] @ hidden)
+
+    with torch.no_grad():
+        out = moe(x)
+    assert out.shape == x.shape
+    torch.testing.assert_close(out, expected.view_as(x).detach(), rtol=1e-5, atol=1e-5)
+
+
 def test_speculative_summary_reports_the_draft_target_ratio():
     from benchmarks.suites import llm
 

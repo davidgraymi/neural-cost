@@ -253,43 +253,76 @@ def build_moe(
 ) -> Any:
     """A top-k routed mixture-of-experts layer (router + SiLU MLP experts).
 
+    Routing never reads a value back to the host, so the layer runs without
+    device syncs and compiles to a single graph.  Token copies are sorted by
+    expert and run through ``torch._grouped_mm``, which reads only the weights
+    of experts that received tokens.  Where that operator is missing or does
+    not support the device, each copy runs a batched matmul against its
+    expert's gathered weights instead.
+
     Estimate it with ``estimate_moe(..., expert_type=MOE_EXPERT_TYPE)``.
     """
     import torch
     import torch.nn.functional as F
     from torch import nn
 
+    def grouped_mm_works() -> bool:
+        if not hasattr(torch, "_grouped_mm"):
+            return False
+        try:
+            a = torch.zeros(2, 4, device=device)
+            b = torch.zeros(2, 4, 4, device=device)
+            offs = torch.tensor([1, 2], dtype=torch.int32, device=device)
+            torch._grouped_mm(a, b, offs=offs)
+        except (RuntimeError, NotImplementedError, TypeError):
+            return False
+        return True
+
     class SyntheticMoE(nn.Module):
-        def __init__(self, d: int, h: int, e: int, k: int):
+        def __init__(self, d: int, h: int, e: int, k: int, grouped: bool):
             super().__init__()
             self.router = nn.Linear(d, e, bias=False)
-            self.experts = nn.ModuleList(
-                [
-                    nn.Sequential(
-                        nn.Linear(d, h, bias=False),
-                        nn.SiLU(),
-                        nn.Linear(h, d, bias=False),
-                    )
-                    for _ in range(e)
-                ]
-            )
+            # Stacked expert weights in nn.Linear layout: (experts, out, in).
+            self.w_in = nn.Parameter(torch.empty(e, h, d))
+            self.w_out = nn.Parameter(torch.empty(e, d, h))
+            for w in (self.w_in, self.w_out):
+                for expert in w:
+                    nn.init.kaiming_uniform_(expert, a=5**0.5)  # nn.Linear's default
             self.k = k
+            self.grouped = grouped
 
         def forward(self, x: torch.Tensor) -> torch.Tensor:
             b, s, d = x.shape
-            x_flat = x.view(-1, d)
+            x_flat = x.reshape(-1, d)
             logits = self.router(x_flat)
             weights, indices = torch.topk(F.softmax(logits, dim=-1), self.k, dim=-1)
-            out = torch.zeros_like(x_flat)
-            for i in range(self.k):
-                expert_idx = indices[:, i]
-                for exp_id in torch.unique(expert_idx):
-                    mask = expert_idx == exp_id
-                    if mask.any():
-                        out[mask] += weights[mask, i : i + 1] * self.experts[exp_id](x_flat[mask])
-            return out.view(b, s, d)
+            expert_idx = indices.reshape(-1)  # one entry per (token, slot) copy
+            gates = weights.reshape(-1, 1)
+            if self.grouped:
+                # Sort the copies by expert; offs[e] is where expert e's rows end.
+                order = torch.argsort(expert_idx)
+                counts = torch.zeros(
+                    self.w_in.shape[0], dtype=torch.int32, device=x.device
+                ).scatter_add_(0, expert_idx, torch.ones_like(expert_idx, dtype=torch.int32))
+                offs = torch.cumsum(counts, 0, dtype=torch.int32)
+                token = order // self.k
+                hidden = F.silu(
+                    torch._grouped_mm(x_flat[token], self.w_in.transpose(1, 2), offs=offs)
+                )
+                y = torch._grouped_mm(hidden, self.w_out.transpose(1, 2), offs=offs)
+                y = y * gates[order]
+            else:
+                token = torch.arange(x_flat.shape[0], device=x.device).repeat_interleave(self.k)
+                w_in = self.w_in.index_select(0, expert_idx)
+                w_out = self.w_out.index_select(0, expert_idx)
+                hidden = F.silu(torch.bmm(w_in, x_flat[token].unsqueeze(-1)))
+                y = torch.bmm(w_out, hidden).squeeze(-1) * gates
+            return torch.zeros_like(x_flat).index_add_(0, token, y).view(b, s, d)
 
-    return SyntheticMoE(embed_dim, expert_hidden_dim, num_experts, top_k).to(device).eval()
+    module = SyntheticMoE(
+        embed_dim, expert_hidden_dim, num_experts, top_k, grouped=grouped_mm_works()
+    )
+    return module.to(device).eval()
 
 
 def benchmark_moe_decode(

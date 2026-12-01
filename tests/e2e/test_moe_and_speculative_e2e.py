@@ -68,7 +68,7 @@ class TestLLMBenchmarkMoEAndSpeculative:
             is_decode=True,
         )
         assert est.total_parameters == sum(p.numel() for p in model.parameters())
-        per_expert = sum(p.numel() for p in model.experts[0].parameters())
+        per_expert = model.w_in[0].numel() + model.w_out[0].numel()
         router = model.router.weight.numel()
         assert est.active_parameters == router + dims["top_k"] * per_expert
 
