@@ -88,6 +88,15 @@ def test_compiled_speedup_and_crossover():
     assert line[2:5] == ["`cuda`", "B=64", "4.00×"]
 
 
+def test_notes_file_is_included(bench_payload, tmp_path):
+    payload = bench_payload([_row()])
+    assert "## Notes" not in render(payload, out_dir=tmp_path)
+    (tmp_path / "NOTES.md").write_text("PyTorch ConvNeXt is slow upstream.\n", encoding="utf-8")
+    text = render(payload, out_dir=tmp_path)
+    assert "## Notes\n\nPyTorch ConvNeXt is slow upstream." in text
+    assert text.index("## Notes") < text.index("## Columns")
+
+
 def test_figures(bench_payload, tmp_path):
     pytest.importorskip("matplotlib")
     rows = [_row(batch=b, ms=b / 4, variant=v) for b in (1, 4, 16) for v in ("eager", "compiled")]
