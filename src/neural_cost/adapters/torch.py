@@ -7,7 +7,7 @@ from time import perf_counter_ns
 from typing import Any
 
 from ..coverage import Coverage
-from ..operations import Operation
+from ..operations import Operation, OperationKind
 from ..profiler import Measurement
 from .base import FrameworkAdapter
 
@@ -38,7 +38,7 @@ _FUNCTIONAL_CONVS = frozenset(
 )
 
 
-def _conv_types(torch: Any) -> tuple[type, ...]:
+def _conv_types(torch: Any) -> tuple[type[Any], ...]:
     nn = torch.nn
     return (
         nn.Conv1d,
@@ -50,7 +50,7 @@ def _conv_types(torch: Any) -> tuple[type, ...]:
     )
 
 
-def _pool_types(torch: Any) -> tuple[type, ...]:
+def _pool_types(torch: Any) -> tuple[type[Any], ...]:
     nn = torch.nn
     return tuple(
         getattr(nn, f"{prefix}Pool{dims}d")
@@ -75,7 +75,7 @@ def _conv_shapes(
     output: tuple[int, ...],
     groups: int,
     transposed: bool,
-) -> tuple[str, tuple[tuple[int, ...], tuple[int, ...]], tuple[int, ...], dict[str, Any]]:
+) -> tuple[OperationKind, tuple[tuple[int, ...], tuple[int, ...]], tuple[int, ...], dict[str, Any]]:
     """Portable (kind, inputs, output, attrs) for a PyTorch convolution.
 
     PyTorch stores transposed-convolution weights as ``(C_in, C_out / groups, *k)``;
@@ -90,7 +90,7 @@ def _conv_shapes(
     attrs: dict[str, Any] = {"groups": groups}
     if transposed:
         attrs["transposed"] = True
-    kind = "conv2d" if len(weight) == 4 and not transposed else "conv"
+    kind: OperationKind = "conv2d" if len(weight) == 4 and not transposed else "conv"
     return kind, (data, weight), output, attrs
 
 
@@ -398,12 +398,12 @@ class TorchAdapter(FrameworkAdapter):
                         kind = "layernorm"
                     else:
                         kind = "batchnorm"
-                    attrs: dict[str, int | float | tuple[int, ...]] = {}
+                    norm_attrs: dict[str, int | float | tuple[int, ...]] = {}
                     if hasattr(module, "weight") and module.weight is not None:
-                        attrs["parameter_bytes"] = sum(
+                        norm_attrs["parameter_bytes"] = sum(
                             p.numel() * p.element_size() for p in module.parameters(recurse=False)
                         )
-                        attrs["parameter_id"] = id(module.weight)
+                        norm_attrs["parameter_id"] = id(module.weight)
                     captured.append(
                         Operation(
                             name,
@@ -411,13 +411,13 @@ class TorchAdapter(FrameworkAdapter):
                             (tuple(source.shape),),
                             tuple(output.shape),
                             dtype_bytes(source),
-                            attrs,
+                            norm_attrs,
                         )
                     )
 
             return record
 
-        _tracked_list = [
+        _tracked_list: list[type[Any]] = [
             torch.nn.Linear,
             *_CONV_TYPES,
             *_POOL_TYPES,
@@ -663,7 +663,7 @@ class TorchAdapter(FrameworkAdapter):
             return seconds if asynchronous else max(seconds - dispatch, 0.01 * seconds)
 
         # 3. Compute curve: square matmuls.
-        sizes = (64, 256, 1024) if quick else (32, 64, 128, 256, 512, 1024, 2048)
+        sizes: tuple[int, ...] = (64, 256, 1024) if quick else (32, 64, 128, 256, 512, 1024, 2048)
         if device.type != "cpu" and not quick:
             sizes += (4096,)
         flops_curve = []

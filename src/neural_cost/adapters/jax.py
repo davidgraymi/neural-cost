@@ -8,7 +8,7 @@ from time import perf_counter_ns
 from typing import Any
 
 from ..coverage import Coverage
-from ..operations import Operation, numel
+from ..operations import Operation, OperationKind, numel
 from ..profiler import Measurement
 from ..xspace import warn_no_device_time as _warn_no_device_time
 from .base import FrameworkAdapter
@@ -448,7 +448,8 @@ class JaxAdapter(FrameworkAdapter):
                         total = estimate_operations(ops)
                         return total.flops, total.total_bytes
 
-                    operations.extend(max(branch_results, key=cost))
+                    costliest = max(branch_results, key=cost)
+                    operations.extend(costliest)
                 else:
                     for collected in branch_results:
                         operations.extend(collected)
@@ -532,7 +533,7 @@ class JaxAdapter(FrameworkAdapter):
             entry = param_vars.get(id(equation.invars[1]))
             if entry is not None:
                 attrs["parameter_id"], attrs["parameter_bytes"] = entry
-            kind = "conv2d" if len(lhs) == 4 and not transposed else "conv"
+            kind: OperationKind = "conv2d" if len(lhs) == 4 and not transposed else "conv"
             operations.append(Operation(f"conv_{index}", kind, (lhs, rhs), out, dtype_bytes, attrs))
         elif primitive in {"gather", "dynamic_slice", "slice"}:
             operand = input_shapes[0] if input_shapes else output_shape
