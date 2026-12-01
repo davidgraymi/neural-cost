@@ -1,0 +1,144 @@
+"""Device synchronisation, timers and profiler-trace helpers for the PyTorch adapter."""
+
+from collections.abc import Sequence
+from typing import Any
+
+
+def _first(*values: Any) -> Any:
+    """The first value that is not ``None``."""
+    return next((value for value in values if value is not None), None)
+
+
+def _tensor_device(torch: Any, args: Sequence[Any], kwargs: dict[str, Any]) -> Any:
+    """Device of the first tensor among the arguments, searching nested containers."""
+    stack = list(args) + list(kwargs.values())
+    while stack:
+        value = stack.pop(0)
+        if isinstance(value, torch.Tensor):
+            return value.device
+        if isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, (list, tuple)):
+            stack.extend(value)
+    return None
+
+
+def _synchronizer(torch: Any, device: Any) -> Any:
+    """A function that waits for all queued work on ``device``."""
+    kind = device.type if device is not None else "cpu"
+    if kind == "cuda":
+        return lambda: torch.cuda.synchronize(device)
+    if kind == "mps":
+        return torch.mps.synchronize
+    return lambda: None
+
+
+class _MpsTimer:
+    """GPU time of each sample from a pair of ``torch.mps.Event`` markers.
+
+    Used as :func:`neural_cost.profiler.timed_samples` hooks: the events
+    bracket the calls of one sample, and ``done`` reads the elapsed GPU time
+    once the sample's work has finished.
+    """
+
+    def __init__(self, torch: Any) -> None:
+        self._begin = torch.mps.Event(enable_timing=True)
+        self._end = torch.mps.Event(enable_timing=True)
+        self.total = 0.0
+
+    def start(self) -> None:
+        self._begin.record()
+
+    def stop(self) -> None:
+        self._end.record()
+
+    def done(self) -> None:
+        self._end.synchronize()
+        self.total += self._begin.elapsed_time(self._end) / 1_000
+
+
+def _cpu_allocation_high_water(trace: Any) -> int | None:
+    """Largest net CPU allocation reached during a ``profile_memory`` trace.
+
+    The profiler records every allocation and free as a ``[memory]`` event
+    with a signed byte count.  Walking them in time order gives the bytes
+    live at each moment relative to the start of the trace.
+    """
+    try:
+        raw = trace.profiler.kineto_results.events()
+    except AttributeError:  # pragma: no cover - very old torch
+        return None
+    deltas = sorted(
+        (event.start_ns(), event.nbytes())
+        for event in raw
+        if event.name() == "[memory]" and str(event.device_type()).endswith("CPU")
+    )
+    if not deltas:
+        return None
+    live = high = 0
+    for _, nbytes in deltas:
+        live += nbytes
+        high = max(high, live)
+    return high
+
+
+def _live_bytes(torch: Any, function: Any, args: Sequence[Any], kwargs: dict[str, Any]) -> int:
+    """Bytes held by parameters, buffers and tensor arguments before a run."""
+    seen: set[int] = set()
+    total = 0
+
+    def add(tensor: Any) -> None:
+        nonlocal total
+        key = tensor.untyped_storage().data_ptr()
+        if key not in seen:
+            seen.add(key)
+            total += tensor.untyped_storage().nbytes()
+
+    for name in ("parameters", "buffers"):
+        method = getattr(function, name, None)
+        if callable(method):
+            for tensor in method():
+                add(tensor)
+    stack = list(args) + list(kwargs.values())
+    while stack:
+        value = stack.pop()
+        if isinstance(value, torch.Tensor):
+            add(value)
+        elif isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, (list, tuple)):
+            stack.extend(value)
+    return total
+
+
+def _trace_cpu_seconds(events: Any) -> float:
+    """Total CPU time in a profiler trace, counting each op once.
+
+    ``cpu_time_total`` is inclusive: ``aten::linear`` already contains its
+    ``aten::addmm`` child, so summing it over every event counts nested time
+    repeatedly.  Self time partitions the trace without overlap.
+    """
+    return sum(event.self_cpu_time_total for event in events) / 1_000_000
+
+
+def _trace_device_totals(events: Any) -> tuple[float, int]:
+    """Device seconds and kernel-launching ops in a CUDA profiler trace.
+
+    A CPU op's ``device_time_total`` includes the kernels of all its children,
+    and the kernels may also appear as events of their own.  Summing the self
+    device time of CPU-side ops attributes each kernel to exactly one op.
+    """
+    import torch
+
+    cpu = torch.autograd.DeviceType.CPU
+    seconds = 0.0
+    launching_ops = 0
+    for event in events:
+        if getattr(event, "device_type", cpu) != cpu:
+            continue  # the kernel itself; already counted under the op that launched it
+        own = getattr(event, "self_device_time_total", None)
+        if own is None:  # torch < 2.4
+            own = event.self_cuda_time_total
+        seconds += own
+        launching_ops += own > 0
+    return seconds / 1_000_000, launching_ops
