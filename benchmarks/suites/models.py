@@ -9,6 +9,10 @@ every accelerator.
 * ``eager``: the model called directly (PyTorch eager, JAX op-by-op dispatch,
   TensorFlow eager).
 * ``compiled``: ``torch.compile``, ``jax.jit``, ``tf.function(jit_compile=True)``.
+  XLA's CPU backend has no fast depthwise-convolution kernel, so TensorFlow's
+  compiled ConvNeXt can be slower than eager on the CPU (issue #121).  Plain
+  ``tf.function`` avoids that, but it is slower than XLA on every other
+  architecture, so ``compiled`` stays XLA, the same compiler as ``jax.jit``.
 
 A configuration whose estimated footprint does not fit the device's memory
 budget is skipped, along with every larger batch of that architecture; so is
