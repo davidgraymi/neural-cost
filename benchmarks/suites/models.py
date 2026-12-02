@@ -25,6 +25,7 @@ case that still has no peak says why in ``extra["peak_memory_note"]``.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from typing import Any
@@ -222,10 +223,11 @@ def _expected_footprints(ctx: Context, archs: set[str]) -> dict[str, tuple[int, 
             try:
                 model, inputs = get_model(arch, framework="jax", scale=ctx.config.scale, batch=1)
                 memory = profile_model(model, tuple(inputs), JaxAdapter()).memory
-            except Exception:  # noqa: BLE001 - only the order depends on it
-                continue
-            out[arch] = (memory.parameter_bytes, memory.minimum_peak_activation_bytes)
-            del model, inputs
+            except Exception as exc:  # noqa: BLE001 - only the order depends on it
+                print(f"{arch}: no footprint estimate, runs last ({exc})", file=sys.stderr)
+            else:
+                out[arch] = (memory.parameter_bytes, memory.minimum_peak_activation_bytes)
+                del model, inputs
     release_memory()
     return out
 
