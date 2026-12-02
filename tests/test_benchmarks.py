@@ -560,8 +560,8 @@ def test_validation_times_jax_mps_cases_smallest_first():
     assert [case.workload for case, _, _ in cpu] == ["big", "broken", "small"]
 
 
-def test_report_says_which_groups_lack_a_peak_and_why():
-    from benchmarks.report import _peak_coverage
+def test_coverage_says_why_a_group_lacks_a_peak():
+    from benchmarks.report import _coverage
     from benchmarks.suites import PROCESS_WIDE_PEAK_NOTE
 
     def row(device, peak, note=None):
@@ -575,6 +575,33 @@ def test_report_says_which_groups_lack_a_peak_and_why():
             "extra": {"peak_memory_note": note} if note else {},
         }
 
-    assert _peak_coverage([row("cpu", 10)]) == ""
-    text = _peak_coverage([row("mps", 10), row("mps", None, PROCESS_WIDE_PEAK_NOTE)])
-    assert "1/2" in text and "issue #142" in text
+    assert "issue #142" not in _coverage([row("cpu", 10)])
+    text = _coverage([row("mps", 10), row("mps", None, PROCESS_WIDE_PEAK_NOTE)])
+    line = next(line for line in text.splitlines() if "`mps`" in line)
+    assert "1/2" in line and "issue #142" in line
+
+
+def test_coverage_counts_cases_with_a_measured_peak():
+    from benchmarks import report
+
+    def row(framework, device, peak, status=harness.OK):
+        result = Result.for_case(
+            Case("models", framework, device, "mlp", "eager", 1), RunConfig(), status=status
+        )
+        result.peak_allocated_bytes = peak
+        return result.to_dict()
+
+    rows = [
+        row("torch", "mps", 1_000),
+        row("torch", "mps", None),
+        row("tensorflow", "cpu", None),
+        row("tensorflow", "cpu", None, status=harness.SKIPPED),
+    ]
+    coverage = report._coverage(rows)
+    assert "| models | PyTorch | `mps` | 2 | 0 | 0 | 0 | 1/2 |" in coverage
+    assert "| 0/1 |" in coverage
+    assert "not measured, not zero" in coverage
+    # An empty peak is written as an empty cell, never as 0.
+    csv_rows = harness.to_csv(rows).splitlines()
+    header = csv_rows[0].split(",")
+    assert csv_rows[2].split(",")[header.index("peak_allocated_bytes")] == ""

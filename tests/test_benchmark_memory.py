@@ -158,15 +158,47 @@ def test_torch_benchmark_times_without_profiler_and_keeps_trace_stats(monkeypatc
     assert plain.trace_event_count is None
 
 
-def test_torch_mps_reports_gpu_time_and_no_fake_peak() -> None:
+def test_torch_mps_reports_gpu_time_and_high_water_peak() -> None:
     torch = pytest.importorskip("torch")
     if not torch.backends.mps.is_available():
         pytest.skip("MPS not available")
     x = torch.randn(1024, 1024, device="mps")
-    meas = TorchAdapter(use_profiler=False).benchmark(lambda a: a @ a, x, warmup=2, repeats=5)
-    assert meas.peak_memory_bytes is None  # MPS has no peak counter
+    meas = TorchAdapter(use_profiler=False).benchmark(
+        lambda a: (a @ a).relu() @ a, x, warmup=2, repeats=5
+    )
+    # The input and the intermediate product are live together: at least 8 MiB.
+    assert meas.peak_memory_bytes is not None and meas.peak_memory_bytes >= 2 * x.nbytes
     assert meas.allocated_memory_bytes is not None
+    assert meas.reserved_memory_bytes is not None
+    assert meas.reserved_memory_bytes >= meas.peak_memory_bytes
     assert 0 < meas.trace_device_time_seconds <= sum(meas.samples_seconds)
+
+
+def test_mps_high_water_samples_the_allocator_after_every_op() -> None:
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from neural_cost.adapters._torch_timing import _mps_high_water
+
+    readings = iter([100, 700, 300, 200])  # baseline, then one per op
+    fake = SimpleNamespace(mps=SimpleNamespace(current_allocated_memory=lambda: next(readings)))
+    x = torch.ones(4)
+    # Three ATen ops: mul, add, sum.
+    assert _mps_high_water(fake, lambda a: (a * 2 + 1).sum(), (x,), {}, lambda: None) == 700
+
+
+def test_mps_high_water_is_unknown_when_the_call_fails() -> None:
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from neural_cost.adapters._torch_timing import _mps_high_water
+
+    fake = SimpleNamespace(mps=SimpleNamespace(current_allocated_memory=lambda: 1))
+
+    def broken(a):
+        raise RuntimeError("unsupported under the mode")
+
+    assert _mps_high_water(fake, broken, (torch.ones(1),), {}, lambda: None) is None
 
 
 def test_measurement_spread_and_noise_warning() -> None:

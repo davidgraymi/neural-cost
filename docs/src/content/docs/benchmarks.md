@@ -64,8 +64,8 @@ every case identically:
   the worker's high-water mark. Its `models` and `validation` cases therefore
   run from the smallest estimated footprint to the largest (validation
   calibrates after timing), and a case that still has no peak says why in
-  `extra.peak_memory_note`. `REPORT.md` lists every group with `ok` cases
-  missing a peak under **Peak memory**.
+  `extra.peak_memory_note`, which `REPORT.md` repeats in the Coverage table's
+  Note column.
 * **Same output.** Every case becomes one row with the same columns, whatever
   the suite. A case that cannot run still gets a row, with `status`
   `skipped`, `unsupported` or `error` and a `reason`. Floats carry 6
@@ -223,8 +223,16 @@ anomalies in this run, each with an open issue:
   * JAX uses the same XLA kernel in both of its modes (about 19 ms for the
     same layer, eager and `jax.jit`), so JAX ConvNeXt has no compiled-vs-eager
     gap on the CPU. Its convolutions are simply slow in both modes.
-* Peak memory is recorded as 0 for every MPS and TensorFlow case:
-  [#122](https://github.com/davidgraymi/neural-cost/issues/122).
+* Peak memory is missing for every MPS and TensorFlow case:
+  [#122](https://github.com/davidgraymi/neural-cost/issues/122). PyTorch MPS
+  now samples the allocator after every op of an extra untimed call, and JAX
+  takes the allocator snapshot before warmup so jax-mps peaks count.
+  TensorFlow has no CPU allocator statistics. The report's Coverage table
+  counts the cases with a measured peak; an empty value means not measured.
+  jax-mps cases now run from the smallest estimated footprint to the largest
+  ([#142](https://github.com/davidgraymi/neural-cost/issues/142)); this run
+  predates that. Remaining gap: [#143](https://github.com/davidgraymi/neural-cost/issues/143)
+  (TensorFlow and eager JAX on the CPU).
 * The speculative-decoding kernels were sized so speculation never wins
   (0.49–0.77× at gamma 4, acceptance 0.7): [#124](https://github.com/davidgraymi/neural-cost/issues/124).
   The `llm` suite now uses an 8-layer target over a 1024-token context

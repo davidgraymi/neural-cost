@@ -21,6 +21,7 @@ from ._torch_timing import (
     _cpu_allocation_high_water,
     _first,
     _live_bytes,
+    _mps_high_water,
     _MpsTimer,
     _synchronizer,
     _tensor_device,
@@ -666,8 +667,11 @@ class TorchAdapter(FrameworkAdapter):
         """Synchronized wall-clock timing with no profiler attached.
 
         CUDA reports allocator counters reset after warmup.  MPS reports the
-        GPU time of each sample from ``torch.mps.Event`` pairs; it has no peak
-        counter, so only current and driver memory are reported.
+        GPU time of each sample from ``torch.mps.Event`` pairs.  It has no peak
+        counter, so its peak comes from one extra, untimed call that samples
+        the allocator after every op (see ``_mps_high_water``), and its
+        reserved memory is the largest ``driver_allocated_memory()`` sampled
+        before timing and after each sample.
         """
         import torch
 
@@ -698,9 +702,10 @@ class TorchAdapter(FrameworkAdapter):
             peak = torch.cuda.max_memory_allocated(device)
             allocated = torch.cuda.memory_allocated(device)
             reserved = torch.cuda.max_memory_reserved(device)
-        elif kind == "mps":
+        elif kind == "mps" and timer is not None:
             allocated = torch.mps.current_allocated_memory()
-            reserved = torch.mps.driver_allocated_memory()
+            peak = _mps_high_water(torch, function, args, kwargs, sync)
+            reserved = max(timer.driver_high_water, torch.mps.driver_allocated_memory())
         return Measurement(
             median(samples),
             tuple(samples),

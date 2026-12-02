@@ -14,33 +14,35 @@
 
 ## Devices
 
-| Device | Name | Peak | Bandwidth | Ridge (FLOP/B) | Memory budget | Spec source | Frameworks |
-| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
-| `cpu` | Apple M3 | 2.43 TFLOP/s | 100.00 GB/s | 24.3 | 12.8 GiB | CPU estimate (8 cores, Apple NEON/AMX table [FP32]) + NumPy STREAM triad | JAX (cpu), TensorFlow (/CPU:0), PyTorch (cpu) |
-| `mps` | Apple M3 | 3.60 TFLOP/s | 100.00 GB/s | 36.0 | 11.8 GiB | Apple Silicon table (Apple M3 (10-core GPU)) [FP32] + NumPy STREAM triad | JAX (mps), PyTorch (mps) |
+| Device | Name | Peak | Bandwidth | Measured on device | Ridge (FLOP/B) | Memory budget | Spec source | Frameworks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| `cpu` | Apple M3 | 2.43 TFLOP/s | 100.00 GB/s | – | 24.3 | 12.8 GiB | CPU estimate (8 cores, Apple NEON/AMX table [FP32]) + NumPy STREAM triad | JAX (cpu), TensorFlow (/CPU:0), PyTorch (cpu) |
+| `mps` | Apple M3 | 3.60 TFLOP/s | 100.00 GB/s | – | 36.0 | 11.8 GiB | Apple Silicon table (Apple M3 (10-core GPU)) [FP32] + NumPy STREAM triad | JAX (mps), PyTorch (mps) |
 
 ## Coverage
 
-| Suite | Framework | Device | ok | skipped | unsupported | error | Note |
-| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| models | PyTorch | `cpu` | 28 | 4 | 0 | 0 |  |
-| models | JAX | `cpu` | 22 | 10 | 0 | 0 |  |
-| models | TensorFlow | `cpu` | 28 | 4 | 0 | 0 |  |
-| models | PyTorch | `mps` | 28 | 4 | 0 | 0 |  |
-| models | JAX | `mps` | 22 | 10 | 0 | 0 |  |
-| models | TensorFlow | `mps` | 0 | 0 | 0 | 0 | skipped: TensorFlow cannot use the mps device (tensorflow-metal is unmaintained, so TensorFlow runs on the CPU on macOS) |
-| llm | PyTorch | `cpu` | 26 | 0 | 0 | 0 |  |
-| llm | JAX | `cpu` | 0 | 0 | 0 | 0 | unsupported: the llm suite has no JAX implementation |
-| llm | TensorFlow | `cpu` | 0 | 0 | 0 | 0 | unsupported: the llm suite has no TensorFlow implementation |
-| llm | PyTorch | `mps` | 26 | 0 | 0 | 0 |  |
-| llm | JAX | `mps` | 0 | 0 | 0 | 0 | unsupported: the llm suite has no JAX implementation |
-| llm | TensorFlow | `mps` | 0 | 0 | 0 | 0 | unsupported: the llm suite has no TensorFlow implementation |
-| validation | PyTorch | `cpu` | 23 | 0 | 0 | 0 |  |
-| validation | JAX | `cpu` | 13 | 0 | 0 | 0 |  |
-| validation | TensorFlow | `cpu` | 23 | 0 | 0 | 0 |  |
-| validation | PyTorch | `mps` | 23 | 0 | 0 | 0 |  |
-| validation | JAX | `mps` | 13 | 0 | 0 | 0 |  |
-| validation | TensorFlow | `mps` | 0 | 0 | 0 | 0 | skipped: TensorFlow cannot use the mps device (tensorflow-metal is unmaintained, so TensorFlow runs on the CPU on macOS) |
+| Suite | Framework | Device | ok | skipped | unsupported | error | Peak memory | Note |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| models | PyTorch | `cpu` | 28 | 4 | 0 | 0 | 28/28 |  |
+| models | JAX | `cpu` | 22 | 10 | 0 | 0 | 11/22 |  |
+| models | TensorFlow | `cpu` | 28 | 4 | 0 | 0 | 0/28 |  |
+| models | PyTorch | `mps` | 28 | 4 | 0 | 0 | 0/28 |  |
+| models | JAX | `mps` | 22 | 10 | 0 | 0 | 0/22 |  |
+| models | TensorFlow | `mps` | 0 | 0 | 0 | 0 | – | skipped: TensorFlow cannot use the mps device (tensorflow-metal is unmaintained, so TensorFlow runs on the CPU on macOS) |
+| llm | PyTorch | `cpu` | 26 | 0 | 0 | 0 | 26/26 |  |
+| llm | JAX | `cpu` | 0 | 0 | 0 | 0 | – | unsupported: the llm suite has no JAX implementation |
+| llm | TensorFlow | `cpu` | 0 | 0 | 0 | 0 | – | unsupported: the llm suite has no TensorFlow implementation |
+| llm | PyTorch | `mps` | 26 | 0 | 0 | 0 | 0/26 |  |
+| llm | JAX | `mps` | 0 | 0 | 0 | 0 | – | unsupported: the llm suite has no JAX implementation |
+| llm | TensorFlow | `mps` | 0 | 0 | 0 | 0 | – | unsupported: the llm suite has no TensorFlow implementation |
+| validation | PyTorch | `cpu` | 23 | 0 | 0 | 0 | 23/23 |  |
+| validation | JAX | `cpu` | 13 | 0 | 0 | 0 | 13/13 |  |
+| validation | TensorFlow | `cpu` | 23 | 0 | 0 | 0 | 0/23 |  |
+| validation | PyTorch | `mps` | 23 | 0 | 0 | 0 | 0/23 |  |
+| validation | JAX | `mps` | 13 | 0 | 0 | 0 | 0/13 |  |
+| validation | TensorFlow | `mps` | 0 | 0 | 0 | 0 | – | skipped: TensorFlow cannot use the mps device (tensorflow-metal is unmaintained, so TensorFlow runs on the CPU on macOS) |
+
+*Peak memory* counts the `ok` cases with a measured `peak_allocated_bytes`. An empty value in `results.csv` means not measured, not zero.
 
 ## Figures
 
@@ -204,12 +206,12 @@ measured here.
 
 ### Speculative decoding (from the `spec-*` kernels)
 
-| Framework | Device | Variant | Setting | ms/token (speculative) | ms/token (plain) | Speedup | Break-even alpha |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| PyTorch | `cpu` | eager | gamma=4, alpha=0.7 | 0.042 | 0.021 | 0.49× | – |
-| PyTorch | `cpu` | compiled | gamma=4, alpha=0.7 | 0.049 | 0.028 | 0.58× | 0.98 |
-| PyTorch | `mps` | eager | gamma=4, alpha=0.7 | 0.030 | 0.021 | 0.69× | 0.89 |
-| PyTorch | `mps` | compiled | gamma=4, alpha=0.7 | 0.040 | 0.031 | 0.77× | 0.84 |
+| Framework | Device | Variant | Setting | Draft/target step | ms/token (speculative) | ms/token (plain) | Speedup | Break-even alpha |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| PyTorch | `cpu` | eager | gamma=4, alpha=0.7 | – | 0.042 | 0.021 | 0.49× | – |
+| PyTorch | `cpu` | compiled | gamma=4, alpha=0.7 | – | 0.049 | 0.028 | 0.58× | 0.98 |
+| PyTorch | `mps` | eager | gamma=4, alpha=0.7 | – | 0.030 | 0.021 | 0.69× | 0.89 |
+| PyTorch | `mps` | compiled | gamma=4, alpha=0.7 | – | 0.040 | 0.031 | 0.77× | 0.84 |
 
 ## Results: `models`
 
@@ -575,3 +577,26 @@ traced (`flops`, `bytes`), and the roofline score against the device spec above:
 bound ÷ measured. `bound_violation` marks a measurement more than 10% faster
 than its lowest valid bound (cache-aware when the working set fits in cache),
 which would falsify the model. Suite-specific values are in `extra`.
+
+`peak_allocated_bytes` is the most memory the framework's allocator had
+allocated during the timed calls, and `peak_reserved_bytes` what it held from
+the device. Where a backend exposes no such counter the value is empty, not
+zero; the Coverage table counts the cases that have one. How each is measured:
+
+- PyTorch CUDA: the allocator's peak counters, reset after warmup.
+- PyTorch CPU: the high-water mark of the profiler's allocation timeline plus
+  the parameters and inputs live before it.
+- PyTorch MPS: MPS has no peak counter, so the peak is sampled with
+  `torch.mps.current_allocated_memory()` after every op of one extra, untimed
+  call. Memory freed inside a single op is missed, and a compiled function
+  runs eagerly while sampled, so its figure is the eager peak. Reserved is the
+  largest `torch.mps.driver_allocated_memory()` sampled before timing and after
+  each timed sample.
+- JAX: the device allocator's `peak_bytes_in_use` (GPU, TPU, jax-mps). The
+  counter cannot be reset, so it counts only when this case raised it, falling
+  back to XLA's compiled memory plan, which exists only for jitted functions.
+  Eager cases on the CPU (no allocator statistics) therefore have no value, and
+  neither does a jax-mps case smaller than an earlier one in the same worker,
+  as jax-mps gives no compiled plan.
+- TensorFlow: the GPU allocator's peak, reset after warmup. TensorFlow has no
+  CPU allocator statistics, so CPU cases have no value.
