@@ -697,6 +697,8 @@ def worker_environment(framework: str, device: str | None, platform: str | None,
         env["JAX_PLATFORMS"] = "cpu" if device == "cpu" else f"{platform or device},cpu"
     if framework == "tensorflow" and device == "cpu":
         env["CUDA_VISIBLE_DEVICES"] = "-1"  # TF would otherwise place ops on a visible GPU
+        # The default CPU allocator keeps no statistics; BFC reports a peak.
+        env.setdefault("TF_CPU_ALLOCATOR_USE_BFC", "true")
     return env
 
 

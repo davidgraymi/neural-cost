@@ -227,12 +227,16 @@ anomalies in this run, each with an open issue:
   [#122](https://github.com/davidgraymi/neural-cost/issues/122). PyTorch MPS
   now samples the allocator after every op of an extra untimed call, and JAX
   takes the allocator snapshot before warmup so jax-mps peaks count.
-  TensorFlow has no CPU allocator statistics. The report's Coverage table
-  counts the cases with a measured peak; an empty value means not measured.
-  jax-mps cases now run from the smallest estimated footprint to the largest
+  The report's Coverage table counts the cases with a measured peak; an empty
+  value means not measured. jax-mps cases now run from the smallest estimated
+  footprint to the largest
   ([#142](https://github.com/davidgraymi/neural-cost/issues/142)); this run
-  predates that. Remaining gap: [#143](https://github.com/davidgraymi/neural-cost/issues/143)
-  (TensorFlow and eager JAX on the CPU).
+  predates that. TensorFlow CPU workers now run with the BFC allocator
+  (`TF_CPU_ALLOCATOR_USE_BFC=true`), whose statistics give a peak
+  ([#143](https://github.com/davidgraymi/neural-cost/issues/143)); this run
+  used TensorFlow's default CPU allocator, so it has no TensorFlow CPU peak.
+  Eager JAX on the CPU stays unmeasured, as its backend has no allocator
+  statistics (#143).
 * The speculative-decoding kernels were sized so speculation never wins
   (0.49–0.77× at gamma 4, acceptance 0.7): [#124](https://github.com/davidgraymi/neural-cost/issues/124).
   The `llm` suite now uses an 8-layer target over a 1024-token context

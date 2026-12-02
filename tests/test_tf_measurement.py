@@ -78,3 +78,56 @@ def test_peak_reset_after_warmup(monkeypatch, tf):
     assert events.count("reset") == 1 and events[-1] == "read"
     assert set(events[3:-1]) == {"call"}
     assert (meas.peak_memory_bytes, meas.allocated_memory_bytes, meas.device) == (10, 4, "GPU:0")
+
+
+def test_cpu_peak_comes_from_the_cpu_allocator_when_it_keeps_statistics(monkeypatch, tf):
+    devices = []
+    monkeypatch.setattr(tf_adapter, "_input_gpu", lambda tf, a, k: None)
+    monkeypatch.setattr(tf.config.experimental, "reset_memory_stats", devices.append)
+    monkeypatch.setattr(
+        tf.config.experimental, "get_memory_info", lambda d: {"peak": 30, "current": 8}
+    )
+    meas = TensorFlowAdapter().benchmark(lambda a: a, tf.ones(2), warmup=1, repeats=2)
+    assert devices == ["CPU:0"]
+    assert (meas.peak_memory_bytes, meas.allocated_memory_bytes, meas.device) == (30, 8, "cpu")
+    assert meas.trace_device_time_seconds is None  # no GPU, no profiler pass
+
+
+def test_cpu_peak_is_unknown_with_the_default_allocator(monkeypatch, tf):
+    monkeypatch.setattr(tf_adapter, "_input_gpu", lambda tf, a, k: None)
+
+    def refuse(device):
+        raise ValueError(f"Cannot reset memory stats for device '{device}'")
+
+    def unread(device):
+        raise AssertionError("statistics read after the reset was refused")
+
+    monkeypatch.setattr(tf.config.experimental, "reset_memory_stats", refuse)
+    monkeypatch.setattr(tf.config.experimental, "get_memory_info", unread)
+    meas = TensorFlowAdapter().benchmark(lambda a: a, tf.ones(2), warmup=1, repeats=2)
+    assert (meas.peak_memory_bytes, meas.allocated_memory_bytes, meas.device) == (None, None, "cpu")
+
+
+def test_bfc_cpu_allocator_reports_a_real_peak(tf):
+    # The allocator is chosen when TensorFlow starts, so this runs in a fresh process.
+    import os
+    import subprocess
+    import sys
+
+    script = """
+import tensorflow as tf
+from neural_cost.adapters.tensorflow import TensorFlowAdapter
+with tf.device("CPU:0"):
+    x = tf.random.normal((512, 512))
+meas = TensorFlowAdapter().benchmark(lambda a: tf.matmul(tf.matmul(a, a), a), x, repeats=2)
+print(meas.peak_memory_bytes, meas.allocated_memory_bytes, x.shape.num_elements() * 4)
+"""
+    env = dict(os.environ, TF_CPU_ALLOCATOR_USE_BFC="true", CUDA_VISIBLE_DEVICES="-1")
+    env["TF_CPP_MIN_LOG_LEVEL"] = "2"
+    done = subprocess.run(
+        [sys.executable, "-c", script], env=env, capture_output=True, text=True, check=True
+    )
+    peak, current, nbytes = (int(v) for v in done.stdout.split()[-3:])
+    # The input, the intermediate product and the output are live together.
+    assert peak >= 3 * nbytes
+    assert 0 < current <= peak
