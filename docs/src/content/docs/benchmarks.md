@@ -216,8 +216,15 @@ anomalies in this run, each with an open issue:
   * JAX uses the same XLA kernel in both of its modes (about 19 ms for the
     same layer, eager and `jax.jit`), so JAX ConvNeXt has no compiled-vs-eager
     gap on the CPU. Its convolutions are simply slow in both modes.
-* Peak memory is recorded as 0 for every MPS and TensorFlow case:
-  [#122](https://github.com/davidgraymi/neural-cost/issues/122).
+* Peak memory is missing for every MPS and TensorFlow case:
+  [#122](https://github.com/davidgraymi/neural-cost/issues/122). PyTorch MPS
+  now samples the allocator after every op of an extra untimed call, and JAX
+  takes the allocator snapshot before warmup so jax-mps peaks count.
+  TensorFlow has no CPU allocator statistics. The report's Coverage table
+  counts the cases with a measured peak; an empty value means not measured.
+  Remaining gaps: [#142](https://github.com/davidgraymi/neural-cost/issues/142)
+  (jax-mps) and [#143](https://github.com/davidgraymi/neural-cost/issues/143)
+  (TensorFlow and eager JAX on the CPU).
 * The speculative-decoding kernels were sized so speculation never wins
   (0.49–0.77× at gamma 4, acceptance 0.7): [#124](https://github.com/davidgraymi/neural-cost/issues/124).
   The `llm` suite now uses an 8-layer target over a 1024-token context

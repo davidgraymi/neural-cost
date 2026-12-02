@@ -743,10 +743,11 @@ class JaxAdapter(FrameworkAdapter):
 
         Every sample blocks on all output leaves, so asynchronous dispatch
         cannot end the clock early.  Memory comes from the device allocator
-        when it exposes statistics (GPU, TPU).  Its peak counter cannot be
-        reset, so it is reported only when the timed run raised it; otherwise,
-        and on backends without statistics (CPU), the peak of a jitted
-        function is taken from XLA's compiled memory plan.
+        when it exposes statistics (GPU, TPU, jax-mps).  Its peak counter
+        cannot be reset, so it is reported only when this function's warmup or
+        timed calls raised it; otherwise, and on backends without statistics
+        (CPU), the peak of a jitted function is taken from XLA's compiled
+        memory plan.  Counters a backend reports as negative are unknown.
         """
         try:
             import jax
@@ -756,10 +757,14 @@ class JaxAdapter(FrameworkAdapter):
         if warmup < 0 or repeats < 1:
             raise ValueError("warmup must be non-negative and repeats must be at least one")
         output = None
+        dev = _first_device(jax, (args, kwargs))
+        # Taken before warmup: the warmup calls reach the same peak as the timed ones.
+        before = _allocator_stats(dev)
         for _ in range(warmup):
             output = _block(jax, function(*args, **kwargs))
-        dev = _first_device(jax, (args, kwargs)) or _first_device(jax, output)
-        before = _allocator_stats(dev)
+        if dev is None:
+            dev = _first_device(jax, output)
+            before = _allocator_stats(dev)
         from ..profiler import timed_samples
 
         last: list[Any] = [output]
@@ -781,14 +786,13 @@ class JaxAdapter(FrameworkAdapter):
         after = _allocator_stats(dev)
         peak = allocated = reserved = None
         if after:
-            allocated = after.get("bytes_in_use")
+            allocated = _first_stat(after, "bytes_in_use")
             # Memory the allocator holds from the device, not its capacity limit.
             reserved = _first_stat(after, "pool_bytes", "bytes_reserved")
-            raised = (before or {}).get("peak_bytes_in_use", -1) < after.get(
-                "peak_bytes_in_use", -1
-            )
-            if raised:
-                peak = after.get("peak_bytes_in_use")
+            high = _first_stat(after, "peak_bytes_in_use")
+            previous = _first_stat(before or {}, "peak_bytes_in_use")
+            if high is not None and (previous is None or previous < high):
+                peak = high
         if peak is None:
             peak = compiled_peak_bytes(function, *args, **kwargs)
         traced = None
@@ -843,7 +847,10 @@ def _allocator_stats(device: Any) -> dict[str, int] | None:
 
 
 def _first_stat(stats: dict[str, int], *keys: str) -> int | None:
-    return next((stats[key] for key in keys if stats.get(key) is not None), None)
+    """The first of ``keys`` with a known value; backends report unsupported counters as -1."""
+    return next(
+        (stats[key] for key in keys if stats.get(key) is not None and stats[key] >= 0), None
+    )
 
 
 def compiled_peak_bytes(function: Any, *args: Any, **kwargs: Any) -> int | None:

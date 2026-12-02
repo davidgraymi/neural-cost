@@ -22,8 +22,12 @@ measurement = TorchAdapter().benchmark(model, *inputs)
 synchronizes CUDA and MPS benchmarks.  `benchmark` always times a loop with
 no profiler attached, then (unless `use_profiler=False`) runs a separate
 `torch.profiler` pass for event counts, per-op self time and CPU peak memory.
-CUDA reports allocator peak, current and reserved bytes; MPS reports GPU time
-from `torch.mps.Event` pairs and current/driver memory (it has no peak counter).
+CUDA reports allocator peak, current and reserved bytes.  MPS reports GPU time
+from `torch.mps.Event` pairs; it has no peak counter, so its peak is sampled
+with `torch.mps.current_allocated_memory()` after every op of one extra, untimed
+call (a compiled function runs eagerly there, so its figure is the eager peak),
+and its reserved memory is the largest `driver_allocated_memory()` seen while
+timing.
 `TensorFlowAdapter` captures the equivalent Keras layers, waits for every
 device after each benchmark call (`tf.test.experimental.sync_devices`), and
 returns peak and current allocator bytes for the GPU holding the inputs.
@@ -35,9 +39,12 @@ have no device timeline, so the field stays `None` there.  `JaxAdapter` traces `
 `conv_general_dilated`, elementwise, comparison and reduction primitives, and
 indexing primitives (`gather`, `scatter*`, `dynamic_slice`,
 `dynamic_update_slice`), and waits for asynchronous device work during
-benchmarks.  Its peak memory is the allocator peak when the timed run raised
-it, otherwise (and on CPU) the peak of XLA's compiled memory plan for jitted
-functions; reserved memory is the allocator pool, never its capacity limit.
+benchmarks.  Its peak memory is the allocator peak when the warmup or timed
+calls raised it (GPU, TPU, jax-mps), otherwise (and on CPU) the peak of XLA's
+compiled memory plan for jitted functions; reserved memory is the allocator
+pool, never its capacity limit.  Counters a backend reports as -1 are treated
+as unknown.  TensorFlow has no CPU allocator statistics, so CPU measurements
+have no peak.
 
 Every `Measurement` also reports `min_seconds` and `relative_spread` (the
 interquartile range of the samples divided by the median).  When the spread
