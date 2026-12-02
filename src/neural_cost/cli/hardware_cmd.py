@@ -81,6 +81,8 @@ def run_hardware(args: argparse.Namespace) -> int:
             bandwidth_benchmark_mb=args.bw_bench_mb,
             benchmark_memory=benchmark_memory,
             device=device,
+            # The calibration ran on the active JAX device: use it only for that one.
+            measured=calibration if args.device is None else None,
         )
     except ValueError:
         if calibration is None:
@@ -94,6 +96,8 @@ def run_hardware(args: argparse.Namespace) -> int:
         "peak_flops": hw.peak_flops,
         "memory_bandwidth_bytes_per_sec": hw.memory_bandwidth,
         "measured_bandwidth_gb_s": det.measured_bandwidth_gb_s if det else None,
+        "device_measured_flops": det.device_flops if det else None,
+        "device_measured_bandwidth_bytes_per_sec": det.device_bandwidth if det else None,
         "ridge_point_flop_per_byte": hw.ridge_point,
     }
     if calibration is not None:

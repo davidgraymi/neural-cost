@@ -61,6 +61,8 @@ FRAMEWORKS: tuple[str, ...] = ("torch", "jax", "tensorflow")
 FRAMEWORK_LABELS = {"torch": "PyTorch", "jax": "JAX", "tensorflow": "TensorFlow"}
 #: Distribution that must be installed for each framework.
 FRAMEWORK_PACKAGES = {"torch": "torch", "jax": "jax", "tensorflow": "tensorflow"}
+#: Frameworks whose probe measures achievable FLOP/s and bandwidth on each device.
+MEASURING_FRAMEWORKS = ("torch", "jax")
 #: Canonical device names, in report order.
 DEVICES: tuple[str, ...] = ("cpu", "cuda", "rocm", "mps")
 VARIANTS: tuple[str, ...] = ("eager", "compiled")
@@ -69,9 +71,9 @@ OK, SKIPPED, UNSUPPORTED, ERROR = "ok", "skipped", "unsupported", "error"
 STATUSES = (OK, SKIPPED, UNSUPPORTED, ERROR)
 
 #: A row is a bound violation only when it is this much faster than its lower
-#: bound.  CPUs without a spec table use a NumPy STREAM triad as their bandwidth:
-#: a noisy achieved rate on shared machines, not a datasheet peak, which tuned
-#: kernels can pass by a few percent.  Real model errors are far larger (the LLM
+#: bound.  CPUs without a spec table, and devices scored against an on-device
+#: measurement, use an achieved bandwidth: a noisy rate on shared machines, not a
+#: datasheet peak, which tuned kernels can pass by a few percent.  Real model errors are far larger (the LLM
 #: bugs this check found were 2-400x off).
 VIOLATION_TOLERANCE = 0.10
 
@@ -605,29 +607,62 @@ def spec_from_dict(data: dict[str, Any] | None) -> Any:
     )
 
 
-def detect_specs(devices: Iterable[str], names: dict[str, str], config: RunConfig) -> dict:
-    """One :class:`HardwareSpec` per device, or the reason there is none."""
-    from neural_cost import HardwareSpec, detect_hardware
+def detect_specs(
+    devices: Iterable[str],
+    names: dict[str, str],
+    config: RunConfig,
+    measured: dict[str, dict[str, Any]] | None = None,
+) -> dict:
+    """One :class:`HardwareSpec` per device, or the reason there is none.
+
+    ``measured`` holds the probe's on-device measurement of each device
+    (achievable FLOP/s and bandwidth); the spec reports it, and uses it where
+    it exceeds the published figure.  A CPU without one falls back to the
+    NumPy STREAM triad.
+    """
+    from neural_cost import HardwareCalibration, HardwareSpec, detect_hardware
 
     specs: dict[str, dict[str, Any]] = {}
     for device in devices:
         kind = "cpu" if device == "cpu" else "gpu"
+        on_device = (measured or {}).get(device)
+        calibration = (
+            HardwareCalibration(
+                on_device["achievable_flops"],
+                on_device["achievable_bandwidth"],
+                source=on_device["source"],
+            )
+            if on_device
+            else None
+        )
         try:
-            spec, info = detect_hardware(precision=config.precision, device=kind)
+            spec, info = detect_hardware(
+                precision=config.precision, device=kind, measured=calibration
+            )
             source = info.source
             if device == "cpu":
                 spec = dataclasses.replace(spec, caches=spec.caches + cpu_caches())
-        except Exception as exc:  # noqa: BLE001 - no spec table: keep timings, drop roofline
-            spec, source = None, f"not detected ({_status_text(exc)})"
+        except Exception as exc:  # noqa: BLE001 - no spec table: keep timings, maybe roofline
+            # The probe measures FP32 matmuls: a usable spec only for FP32 runs.
+            if calibration is not None and config.precision == "fp32":
+                spec = calibration.to_hardware_spec(names.get(device, device), kind)
+                source = (
+                    f"measured on device ({calibration.source}); no spec table "
+                    f"({_status_text(exc)})"
+                )
+            else:
+                spec, source = None, f"not detected ({_status_text(exc)})"
         if device in config.specs:
             peak, bandwidth = config.specs[device]
             name = spec.name if spec is not None else names.get(device, device)
             caches = spec.caches if spec is not None else ()
             spec = HardwareSpec(name, peak, bandwidth, caches=caches, device_type=kind)
             source = "command line"
-        specs[device] = (
-            spec_to_dict(spec, source) if spec is not None else {"name": None, "source": source}
-        )
+        entry = spec_to_dict(spec, source) if spec is not None else {"name": None, "source": source}
+        if on_device:
+            entry["measured_flops"] = on_device["achievable_flops"]
+            entry["measured_bandwidth"] = on_device["achievable_bandwidth"]
+        specs[device] = entry
     return specs
 
 
@@ -699,8 +734,12 @@ def _run_worker(args: list[str], env: dict, timeout: float | None) -> tuple[int 
     return code, "\n".join(tail)
 
 
-def probe_framework(framework: str) -> dict[str, Any]:
-    """Version and visible devices of one framework, read in a subprocess."""
+def probe_framework(framework: str, measure: Iterable[str] = ()) -> dict[str, Any]:
+    """Version and visible devices of one framework, read in a subprocess.
+
+    ``measure`` names the devices to measure achievable FLOP/s and bandwidth
+    on, through this framework.
+    """
     if importlib.util.find_spec(FRAMEWORK_PACKAGES[framework]) is None:
         return {"framework": framework, "installed": False, "devices": []}
     failed = {"framework": framework, "installed": True, "devices": []}
@@ -708,7 +747,16 @@ def probe_framework(framework: str) -> dict[str, Any]:
         out = Path(tmp) / "probe.json"
         try:
             process = subprocess.run(
-                [sys.executable, str(WORKER), "--probe", framework, "--output", str(out)],
+                [
+                    sys.executable,
+                    str(WORKER),
+                    "--probe",
+                    framework,
+                    "--output",
+                    str(out),
+                    "--measure",
+                    ",".join(measure),
+                ],
                 env=worker_environment(framework, None, None, 0),
                 cwd=str(REPO_ROOT),
                 capture_output=True,
@@ -940,8 +988,13 @@ def run_benchmarks(
     )
 
     # 1. What can run here: frameworks and the devices each one sees.
+    # Measure each device once, through the first framework (in run order) that can.
+    unmeasured = set(config.devices if config.devices is not None else DEVICES)
     for framework in config.frameworks:
-        info = probe_framework(framework)
+        info = probe_framework(
+            framework, sorted(unmeasured) if framework in MEASURING_FRAMEWORKS else ()
+        )
+        unmeasured -= {d["device"] for d in info.get("devices", []) if d.get("measured")}
         payload["frameworks"][framework] = info
         seen = ", ".join(d["device"] for d in info.get("devices", [])) or "-"
         state = info.get("version") or ("not installed" if not info["installed"] else "?")
@@ -964,6 +1017,8 @@ def run_benchmarks(
                 entry["memory_budget_bytes"] = budget
             if dev.get("details"):
                 entry.setdefault("details", {})[framework] = dev["details"]
+            if dev.get("measured") and not entry.get("measured"):
+                entry["measured"] = dev["measured"]
     if "cpu" in devices:
         devices["cpu"]["name"] = environment["cpu"]["model"]
         total = environment.get("memory_bytes")
@@ -973,7 +1028,12 @@ def run_benchmarks(
         devices = {d: v for d, v in devices.items() if d in config.devices}
     devices = {d: devices[d] for d in DEVICES if d in devices}
     payload["devices"] = devices
-    payload["hardware"] = detect_specs(devices, {d: v["name"] for d, v in devices.items()}, config)
+    payload["hardware"] = detect_specs(
+        devices,
+        {d: v["name"] for d, v in devices.items()},
+        config,
+        {d: v["measured"] for d, v in devices.items() if v.get("measured")},
+    )
     for device, spec in payload["hardware"].items():
         if spec.get("peak_flops"):
             print(

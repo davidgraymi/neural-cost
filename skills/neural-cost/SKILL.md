@@ -69,6 +69,9 @@ print(gap.render(top=5))
   `i < N` loop with literal bounds is inferred.
 - **Devices without a spec-table entry** (TPU, new plugins):
   `adapter.hardware(measure="auto")` measures peaks on the device.
+  With a table entry, `detect_hardware(device=<device object>)` also measures
+  the device and its `source` says which numbers were measured and which
+  come from the table.
   `adapter.calibrate()` returns achievable FLOP/s and bandwidth.
 
 ## Recipe: PyTorch

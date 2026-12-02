@@ -78,7 +78,7 @@ flowchart LR
     Operations["Portable Operation records\nlinear · conv2d · embedding · attention\nRNN/LSTM · layernorm · pooling …"]
     Static["Static profile\nFLOPs · traffic · parameter bytes\nactivation bounds"]
     Dynamic["Dynamic tracer\nruntime · allocator telemetry\nPyTorch profiler events"]
-    Detect["Hardware Detect\nchip table · STREAM triad\nnvidia-smi · CPU fallback"]
+    Detect["Hardware Detect\nchip table · on-device measurement\nnvidia-smi · CPU fallback"]
     Hardware["HardwareSpec\npeak FLOP/s · bandwidth"]
     Gap["Gap analysis\nroofline efficiency · memory overhead\nfindings"]
 
@@ -141,7 +141,8 @@ ops = [Operation("classifier", "linear", ((32, 768), (768, 1000)), (32, 1000), 2
 estimate = estimate_operations(ops)
 measurement = benchmark(lambda: run_inference(), warmup=5, repeats=20)
 
-# Auto-detect or specify manually:
+# Auto-detect or specify manually (pass device=x.device to also measure that device;
+# info.source says which numbers were measured and which come from a table):
 hardware, info = detect_hardware()
 # Or: hardware = HardwareSpec("GPU", peak_flops=312e12, memory_bandwidth=1.6e12)
 report = analyze_gap(estimate, measurement, hardware)

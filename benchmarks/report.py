@@ -139,6 +139,13 @@ def _header(payload: dict) -> str:
     return "# neural-cost benchmark report\n\n" + table(["", ""], rows, "ll")
 
 
+def _measured(spec: dict) -> str:
+    """Achievable FLOP/s and bandwidth measured on the device, or a dash."""
+    if not spec.get("measured_flops"):
+        return "–"
+    return f"{_si(spec['measured_flops'], 'FLOP/s')}, {_si(spec.get('measured_bandwidth'), 'B/s')}"
+
+
 def _devices(payload: dict) -> str:
     rows = []
     for device in _ordered(payload["devices"], DEVICES):
@@ -153,6 +160,7 @@ def _devices(payload: dict) -> str:
                 info.get("name") or spec.get("name") or "–",
                 _si(spec.get("peak_flops"), "FLOP/s"),
                 _si(spec.get("memory_bandwidth"), "B/s"),
+                _measured(spec),
                 _num(spec.get("ridge_point"), 1),
                 _bytes(info.get("memory_budget_bytes")),
                 spec.get("source", "–"),
@@ -164,12 +172,13 @@ def _devices(payload: dict) -> str:
         "Name",
         "Peak",
         "Bandwidth",
+        "Measured on device",
         "Ridge (FLOP/B)",
         "Memory budget",
         "Spec source",
         "Frameworks",
     ]
-    return "## Devices\n\n" + table(headers, rows, "llrrrrll")
+    return "## Devices\n\n" + table(headers, rows, "llrrrrrll")
 
 
 def _group_key(key: tuple) -> tuple:

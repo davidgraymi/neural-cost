@@ -272,6 +272,42 @@ def test_torch_fx_adapter_integration():
     assert any(op.kind == "elementwise" for op in fx_prof.operations)
 
 
+def test_detect_specs_reports_the_on_device_measurement(monkeypatch):
+    from neural_cost import hardware_detect
+
+    monkeypatch.setattr(hardware_detect, "_probe_cpu_flops", lambda: (8, None))
+    monkeypatch.setattr(hardware_detect, "_probe_nvidia", lambda precision: (None, None, None, ()))
+    monkeypatch.setattr(
+        hardware_detect, "_probe_apple_silicon", lambda: ("Apple M3", 3.6e12, 100e9, ())
+    )
+    measured = {"achievable_flops": 2.9e12, "achievable_bandwidth": 91e9, "source": "torch (mps)"}
+    specs = harness.detect_specs(["mps"], {"mps": "Apple M3"}, RunConfig(), {"mps": measured})
+    spec = specs["mps"]
+    assert spec["memory_bandwidth"] == 100e9
+    assert (spec["measured_flops"], spec["measured_bandwidth"]) == (2.9e12, 91e9)
+    assert "measured on device: 2.90 TFLOP/s matmul, 91.0 GB/s" in spec["source"]
+    assert "NumPy" not in spec["source"]
+
+    from benchmarks import report
+
+    assert report._measured(spec) == "2.90 TFLOP/s, 91.00 GB/s"
+    assert report._measured({}) == "–"
+
+
+def test_detect_specs_uses_the_measurement_when_no_table_applies(monkeypatch):
+    from neural_cost import hardware_detect
+
+    monkeypatch.setattr(hardware_detect, "_probe_nvidia", lambda precision: (None, None, None, ()))
+    monkeypatch.setattr(hardware_detect, "_probe_apple_silicon", lambda: (None, None, None, ()))
+    measured = {"achievable_flops": 1e14, "achievable_bandwidth": 1e12, "source": "torch (cuda)"}
+    spec = harness.detect_specs(["rocm"], {"rocm": "MI300"}, RunConfig(), {"rocm": measured})[
+        "rocm"
+    ]
+    assert (spec["name"], spec["peak_flops"], spec["memory_bandwidth"]) == ("MI300", 1e14, 1e12)
+    assert spec["source"].startswith("measured on device (torch (cuda))")
+    assert harness.detect_specs(["rocm"], {}, RunConfig())["rocm"]["name"] is None
+
+
 def test_run_benchmarks_end_to_end(tmp_path):
     pytest.importorskip("torch")
     payload = harness.run_benchmarks(
@@ -293,6 +329,7 @@ def test_run_benchmarks_end_to_end(tmp_path):
     assert saved["environment"]["packages"]["torch"]
     assert saved["environment"]["cpu"]["model"]
     assert saved["hardware"]["cpu"]["peak_flops"] > 0
+    assert saved["hardware"]["cpu"]["measured_bandwidth"] > 0  # measured through torch
     rows = saved["results"]
     assert len(rows) == 8  # 4 architectures × 1 batch × 2 variants
     assert all(list(r) == list(FIELDS) for r in rows)

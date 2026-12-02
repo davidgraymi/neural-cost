@@ -14,7 +14,7 @@ neural-cost --help
 
 ## 1. Hardware Detection & STREAM Benchmark
 
-Probe attached accelerators, lookup Apple Silicon / NVIDIA published specs, and measure live NumPy STREAM memory bandwidth:
+Probe attached accelerators, lookup Apple Silicon / NVIDIA published specs, and measure live NumPy STREAM memory bandwidth (used for CPU specs; GPU specs keep the table bandwidth, and `--calibrate jax` measures the device itself):
 
 ```bash
 # Live probe with memory bandwidth benchmark:

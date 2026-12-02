@@ -173,10 +173,14 @@ Coverage: 275 cases ran, 0 errors, 0 lower-bound violations.
 * TensorFlow cannot use MPS on macOS (tensorflow-metal is unmaintained), so it
   ran on the CPU only.
 
-Both devices are scored against the CPU NumPy STREAM triad bandwidth
-(100 GB/s), so roofline efficiencies for memory-bound MPS cases are relative
-to that figure, not a measured GPU bandwidth. Known anomalies in this run,
-each with an open issue:
+Both devices are scored against the Apple M3 table bandwidth (100 GB/s). The
+run's spec source credits a CPU NumPy STREAM triad for it, but the table value
+was the larger one, and no bandwidth was measured on the GPU. The harness now
+measures achievable FLOP/s and bandwidth on each device through PyTorch or JAX
+during the probe, reports them in a *Measured on device* column, and names the
+origin of every number in the spec source
+([#123](https://github.com/davidgraymi/neural-cost/issues/123)). Known
+anomalies in this run, each with an open issue:
 
 * PyTorch MoE decode on MPS is about 6× slower than on the CPU (3.53 ms vs
   0.59 ms eager), from host syncs in the routing loop:
@@ -214,8 +218,6 @@ each with an open issue:
     gap on the CPU. Its convolutions are simply slow in both modes.
 * Peak memory is recorded as 0 for every MPS and TensorFlow case:
   [#122](https://github.com/davidgraymi/neural-cost/issues/122).
-* Memory bandwidth is the CPU STREAM figure on both devices instead of
-  being measured per device: [#123](https://github.com/davidgraymi/neural-cost/issues/123).
 * The speculative-decoding kernels were sized so speculation never wins
   (0.49–0.77× at gamma 4, acceptance 0.7): [#124](https://github.com/davidgraymi/neural-cost/issues/124).
   The `llm` suite now uses an 8-layer target over a 1024-token context
@@ -337,9 +339,9 @@ python examples/architecture_comparison.py   # --peak-flops / --memory-bandwidth
 ┌─ Hardware ──────────────────────────────────────────────────────────────────
 │  Device          : Apple M3
 │  Peak FP32       : 3.60 TFLOP/s
-│  Peak bandwidth  : 100.0 GB/s  (STREAM triad: 51.6 GB/s)
+│  Peak bandwidth  : 100.0 GB/s
 │  Ridge point     : 36.0 FLOP/byte
-│  Detection source: Apple Silicon table (Apple M3) [FP32] + NumPy STREAM triad
+│  Detection source: Apple Silicon table (Apple M3) [FP32]; peak: table, bandwidth: table
 └────────────────────────────────────────────────────────────────────────────
 
 Benchmarking PyTorch…
