@@ -59,6 +59,13 @@ every case identically:
 * **Same memory budget.** A configuration whose estimated footprint (times 3
   for allocator pools) exceeds the device's budget is skipped in every
   framework, along with the larger batches of that architecture.
+* **Peak memory on jax-mps.** jax-mps cannot reset its peak-memory counter
+  and gives no compiled memory plan, so a case gets a peak only if it raises
+  the worker's high-water mark. Its `models` and `validation` cases therefore
+  run from the smallest estimated footprint to the largest (validation
+  calibrates after timing), and a case that still has no peak says why in
+  `extra.peak_memory_note`. `REPORT.md` lists every group with `ok` cases
+  missing a peak under **Peak memory**.
 * **Same output.** Every case becomes one row with the same columns, whatever
   the suite. A case that cannot run still gets a row, with `status`
   `skipped`, `unsupported` or `error` and a `reason`. Floats carry 6

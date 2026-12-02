@@ -19,10 +19,20 @@ from __future__ import annotations
 
 import gc
 import sys
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
 
-from benchmarks.harness import RunConfig
+from benchmarks.harness import OK, Result, RunConfig
+
+T = TypeVar("T")
+
+#: Why a case on a backend with a process-wide peak counter can have no peak.
+PROCESS_WIDE_PEAK_NOTE = (
+    "jax-mps cannot reset its peak-memory counter and gives no compiled memory plan, "
+    "so a case that does not raise the high-water mark an earlier case set in the same "
+    "worker has no peak (issue #142)"
+)
 
 #: Frameworks each suite implements.  Any other framework gets one
 #: ``unsupported`` row per device, so every run has the same shape.
@@ -60,6 +70,18 @@ class Context:
     def tf_device(self) -> str:
         return "/CPU:0" if self.device == "cpu" else "/GPU:0"
 
+    @property
+    def peak_is_process_wide(self) -> bool:
+        """True when the device's peak-memory counter is a process-wide high-water mark.
+
+        jax-mps cannot reset ``peak_bytes_in_use``, and its compiled executables
+        have no ``memory_analysis()``, so a case gets a peak only if it raises
+        the counter above every earlier case in the worker.  Suites run such a
+        group from the smallest expected footprint to the largest
+        (:func:`by_expected_memory`).
+        """
+        return self.framework == "jax" and self.device == "mps"
+
     def exceeds_budget(self, memory: Any) -> str | None:
         """Why a model with this :class:`~neural_cost.MemoryEstimate` would not fit, or None.
 
@@ -79,6 +101,26 @@ class Context:
             f"needs ~{need * ALLOCATOR_OVERHEAD / 2**30:.1f} GiB with allocator overhead, "
             f"budget {self.memory_budget_bytes / 2**30:.1f} GiB"
         )
+
+
+def by_expected_memory(items: Iterable[T], footprint: Callable[[T], int | None]) -> list[T]:
+    """``items`` from the smallest ``footprint`` to the largest; ties keep their order.
+
+    An item whose footprint is unknown (``None``) runs last.
+    """
+
+    def key(item: T) -> tuple[bool, int]:
+        size = footprint(item)
+        return (size is None, size or 0)
+
+    return sorted(items, key=key)
+
+
+def note_missing_peak(ctx: Context, result: Result) -> Result:
+    """Record in ``result.extra`` why an ``ok`` case on ``ctx`` has no peak memory."""
+    if ctx.peak_is_process_wide and result.status == OK and result.peak_allocated_bytes is None:
+        result.extra["peak_memory_note"] = PROCESS_WIDE_PEAK_NOTE
+    return result
 
 
 def release_memory() -> None:

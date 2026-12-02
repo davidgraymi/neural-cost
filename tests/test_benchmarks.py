@@ -440,3 +440,141 @@ def test_speculative_target_is_much_larger_than_a_draft_step():
     assert target >= 10 * draft
     target_kv_bytes = 2 * spec["prompt_len"] * llm.EMBED_DIM * 4 * spec["target_layers"]
     assert target_kv_bytes >= 32 * 2**20  # larger than on-chip caches: memory-bound
+
+
+# ---------------------------------------------------------------------------
+# Peak memory on a process-wide counter (jax-mps, issue #142)
+# ---------------------------------------------------------------------------
+
+
+def test_by_expected_memory_is_stable_and_runs_unknown_footprints_last():
+    from benchmarks.suites import by_expected_memory
+
+    sizes = {"a": 30, "b": None, "c": 10, "d": 30, "e": 20}
+    assert by_expected_memory("abcde", sizes.get) == ["c", "e", "a", "d", "b"]
+
+
+def test_only_jax_mps_has_a_process_wide_peak():
+    config = RunConfig()
+    assert Context("jax", "mps", "mps", config, None).peak_is_process_wide
+    assert not Context("jax", "cuda", "cuda", config, None).peak_is_process_wide
+    assert not Context("torch", "mps", "mps", config, None).peak_is_process_wide
+
+
+def test_a_jax_mps_case_without_a_peak_says_why():
+    from benchmarks.suites import PROCESS_WIDE_PEAK_NOTE, note_missing_peak
+
+    case = Case("models", "jax", "mps", "FF DNN", "eager", 4, {"scale": "micro"})
+    config = RunConfig()
+    mps = Context("jax", "mps", "mps", config, None)
+    missing = harness.result_from_measurement(case, config, Measurement(1e-3, (1e-3,)), None)
+    assert note_missing_peak(mps, missing).extra["peak_memory_note"] == PROCESS_WIDE_PEAK_NOTE
+    present = harness.result_from_measurement(
+        case, config, Measurement(1e-3, (1e-3,), peak_memory_bytes=10), None
+    )
+    assert "peak_memory_note" not in note_missing_peak(mps, present).extra
+    cpu = Context("jax", "cpu", "cpu", config, None)
+    other = harness.result_from_measurement(case, config, Measurement(1e-3, (1e-3,)), None)
+    assert "peak_memory_note" not in note_missing_peak(cpu, other).extra
+
+
+def test_jax_mps_models_run_smallest_first_and_keep_per_architecture_stops(monkeypatch):
+    from types import SimpleNamespace
+
+    from benchmarks.suites import models
+
+    footprints = {"Small": (10, 1), "Large": (100, 1)}  # (params, bytes per sample)
+    monkeypatch.setattr(models, "_expected_footprints", lambda ctx, archs: footprints)
+    memory = SimpleNamespace(
+        parameter_bytes=1,
+        conservative_peak_activation_bytes=1,
+        inference_minimum_bytes=1,
+        inference_conservative_bytes=1,
+    )
+
+    def build(ctx, arch, batch):
+        if (arch, batch) == ("Large", 1):
+            raise RuntimeError("RESOURCE_EXHAUSTED: out of memory")
+        profile = SimpleNamespace(memory=memory, operations=[])
+        return models.Built(lambda variant: None, (), profile, None)
+
+    timed = []
+
+    def fake_measure(case, config, *args, **kwargs):
+        timed.append((case.workload, case.batch, case.variant))
+        return Result.for_case(case, config)
+
+    monkeypatch.setitem(models.BUILDERS, "jax", build)
+    monkeypatch.setattr(models, "measure", fake_measure)
+    config = RunConfig()
+    cases = [
+        Case("models", "jax", "mps", arch, variant, batch, {"scale": "micro"})
+        for arch in ("Large", "Small")
+        for batch in (1, 200)
+        for variant in ("eager", "compiled")
+    ]
+    results = list(models.run(Context("jax", "mps", "mps", config, None), cases))
+
+    assert timed == [
+        ("Small", 1, "compiled"),
+        ("Small", 1, "eager"),
+        ("Small", 200, "compiled"),
+        ("Small", 200, "eager"),
+    ]
+    status = {(r.workload, r.batch, r.variant): r.status for r in results}
+    assert len(status) == len(cases)
+    assert status[("Large", 1, "eager")] == harness.ERROR
+    assert status[("Large", 200, "eager")] == harness.SKIPPED
+    assert all("peak_memory_note" in r.extra for r in results if r.status == harness.OK)
+
+
+def test_validation_times_jax_mps_cases_smallest_first():
+    from types import SimpleNamespace
+
+    from benchmarks.suites.validation import _planned
+
+    def ops(width):
+        return [Operation("fc", "linear", ((1, width), (width, width)), (1, width))]
+
+    by_name = {
+        "big b=1": SimpleNamespace(model=512, inputs=()),
+        "broken b=1": SimpleNamespace(model=None, inputs=()),
+        "small b=1": SimpleNamespace(model=8, inputs=()),
+    }
+
+    class Adapter:
+        def operations(self, model, inputs):
+            if model is None:
+                raise ValueError("cannot trace")
+            return ops(model)
+
+    cases = [
+        Case("validation", "jax", "mps", name.split(" b=")[0], "compiled", 1, {})
+        for name in by_name
+    ]
+    config = RunConfig()
+    mps = _planned(Context("jax", "mps", "mps", config, None), Adapter(), cases, by_name)
+    assert [case.workload for case, _, _ in mps] == ["small", "big", "broken"]
+    assert isinstance(mps[-1][2], ValueError)
+    cpu = _planned(Context("jax", "cpu", "cpu", config, None), Adapter(), cases, by_name)
+    assert [case.workload for case, _, _ in cpu] == ["big", "broken", "small"]
+
+
+def test_report_says_which_groups_lack_a_peak_and_why():
+    from benchmarks.report import _peak_coverage
+    from benchmarks.suites import PROCESS_WIDE_PEAK_NOTE
+
+    def row(device, peak, note=None):
+        return {
+            "suite": "models",
+            "framework": "jax",
+            "device": device,
+            "workload": "FF DNN",
+            "status": "ok",
+            "peak_allocated_bytes": peak,
+            "extra": {"peak_memory_note": note} if note else {},
+        }
+
+    assert _peak_coverage([row("cpu", 10)]) == ""
+    text = _peak_coverage([row("mps", 10), row("mps", None, PROCESS_WIDE_PEAK_NOTE)])
+    assert "1/2" in text and "issue #142" in text

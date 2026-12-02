@@ -221,6 +221,35 @@ def _coverage(results: list[dict]) -> str:
     )
 
 
+def _peak_coverage(results: list[dict]) -> str:
+    """Groups where an ``ok`` case has no ``peak_allocated_bytes``, and why (issue #142)."""
+    rows: dict[tuple, list[dict]] = defaultdict(list)
+    for r in results:
+        if r["status"] == OK and r["workload"] != "*":
+            rows[(r["suite"], r["framework"], r["device"])].append(r)
+    out = []
+    for key in sorted(rows, key=_group_key):
+        missing = [r for r in rows[key] if r.get("peak_allocated_bytes") is None]
+        if not missing:
+            continue
+        notes = sorted({(r.get("extra") or {}).get("peak_memory_note") or "" for r in missing})
+        suite, framework, device = key
+        out.append(
+            [
+                suite,
+                FRAMEWORK_LABELS.get(framework, framework),
+                f"`{device}`",
+                f"{len(rows[key]) - len(missing)}/{len(rows[key])}",
+                "; ".join(n for n in notes if n) or "the device reports no peak",
+            ]
+        )
+    if not out:
+        return ""
+    return "## Peak memory\n\nGroups where an `ok` case has no `peak_allocated_bytes`.\n\n" + table(
+        ["Suite", "Framework", "Device", "With peak", "Why not"], out, "lllrl"
+    )
+
+
 RESULT_HEADERS = [
     "Workload",
     "Batch",
@@ -499,7 +528,12 @@ def render(
     payload: dict, figure_paths: dict[str, Path] | None = None, out_dir: Path | None = None
 ) -> str:
     """The full Markdown report, including ``out_dir/NOTES.md`` when it exists."""
-    parts = [_header(payload), _devices(payload), _coverage(payload["results"])]
+    parts = [
+        _header(payload),
+        _devices(payload),
+        _coverage(payload["results"]),
+        _peak_coverage(payload["results"]),
+    ]
     violations = [r for r in payload["results"] if r.get("bound_violation")]
     if violations:
         parts.append(

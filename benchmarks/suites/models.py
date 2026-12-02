@@ -17,6 +17,10 @@ every accelerator.
 A configuration whose estimated footprint does not fit the device's memory
 budget is skipped, along with every larger batch of that architecture; so is
 everything after an out-of-memory error.
+
+On jax-mps the peak-memory counter is a process-wide high-water mark, so the
+configurations run from the smallest expected footprint to the largest, and a
+case that still has no peak says why in ``extra["peak_memory_note"]``.
 """
 
 from __future__ import annotations
@@ -36,7 +40,7 @@ from benchmarks.harness import (
     measure,
 )
 from benchmarks.models import configs, get_available_models, get_model
-from benchmarks.suites import Context, release_memory
+from benchmarks.suites import Context, by_expected_memory, note_missing_peak, release_memory
 
 SUITE = "models"
 
@@ -198,6 +202,58 @@ def _timing_adapter(ctx: Context) -> Any:
     return TensorFlowAdapter()
 
 
+def _expected_footprints(ctx: Context, archs: set[str]) -> dict[str, tuple[int, int]]:
+    """Per architecture: (parameter bytes, minimum activation bytes per sample).
+
+    Traced from a batch-1 build on the host CPU, so estimating never touches
+    the device allocator.  Activations scale with the batch, so
+    ``params + batch * per_sample`` estimates
+    :attr:`~neural_cost.MemoryEstimate.inference_minimum_bytes` at any batch.
+    An architecture that fails to build here is left out (it runs last).
+    """
+    import jax
+
+    from neural_cost import profile_model
+    from neural_cost.adapters import JaxAdapter
+
+    out: dict[str, tuple[int, int]] = {}
+    with jax.default_device(jax.devices("cpu")[0]):
+        for arch in archs:
+            try:
+                model, inputs = get_model(arch, framework="jax", scale=ctx.config.scale, batch=1)
+                memory = profile_model(model, tuple(inputs), JaxAdapter()).memory
+            except Exception:  # noqa: BLE001 - only the order depends on it
+                continue
+            out[arch] = (memory.parameter_bytes, memory.minimum_peak_activation_bytes)
+            del model, inputs
+    release_memory()
+    return out
+
+
+def _smallest_first(
+    ctx: Context, groups: dict[tuple[str, int], list[Case]]
+) -> dict[tuple[str, int], list[Case]]:
+    """``groups`` from the smallest expected footprint to the largest (issue #142).
+
+    For a device whose peak counter is a process-wide high-water mark, so each
+    configuration raises it.  Within a configuration ``compiled`` runs before
+    ``eager``: op-by-op dispatch keeps intermediates XLA would fuse away.
+    """
+    footprints = _expected_footprints(ctx, {arch for arch, _ in groups})
+
+    def footprint(key: tuple[str, int]) -> int | None:
+        if key[0] not in footprints:
+            return None
+        params, per_sample = footprints[key[0]]
+        return params + key[1] * per_sample
+
+    order = {variant: i for i, variant in enumerate(("compiled", "eager"))}
+    return {
+        key: sorted(groups[key], key=lambda case: order.get(case.variant, len(order)))
+        for key in by_expected_memory(groups, footprint)
+    }
+
+
 def run(ctx: Context, cases: list[Case]) -> Iterator[Result]:
     config = ctx.config
     precisions, modes = SUPPORTED[ctx.framework]
@@ -211,66 +267,67 @@ def run(ctx: Context, cases: list[Case]) -> Iterator[Result]:
         return
 
     adapter = _timing_adapter(ctx)
-    groups: dict[str, dict[int, list[Case]]] = {}
+    groups: dict[tuple[str, int], list[Case]] = {}
     for case in cases:
-        groups.setdefault(case.workload, {}).setdefault(case.batch, []).append(case)
+        groups.setdefault((case.workload, case.batch), []).append(case)
+    if ctx.peak_is_process_wide:
+        groups = _smallest_first(ctx, groups)
 
-    for arch, batches in groups.items():
-        stop: str | None = None  # set once a batch is too large: larger ones are skipped
-        for batch, group in batches.items():
-            if stop is not None:
-                for case in group:
-                    yield Result.for_case(case, config, SKIPPED, stop)
-                continue
-            try:
-                built = BUILDERS[ctx.framework](ctx, arch, batch)
-            except Exception as exc:  # noqa: BLE001 - one row per case, then carry on
-                for case in group:
-                    yield error_result(case, config, exc)
-                if is_out_of_memory(exc):
-                    stop = f"batch {batch} ran out of memory"
-                release_memory()
-                continue
-            too_big = ctx.exceeds_budget(built.profile.memory)
-            if too_big is not None:
-                for case in group:
-                    yield Result.for_case(case, config, SKIPPED, too_big)
-                stop = f"batch {batch} already exceeds the memory budget"
-                del built
-                release_memory()
-                continue
-            memory = built.profile.memory
-            extra_base = {
-                "architecture": configs.describe(arch, config.scale),
-                "memory_min_bytes": memory.inference_minimum_bytes,
-                "memory_conservative_bytes": memory.inference_conservative_bytes,
-            }
+    stops: dict[str, str] = {}  # arch -> why its larger batches are skipped
+    for (arch, batch), group in groups.items():
+        if arch in stops:
             for case in group:
-                if stop is not None:  # an earlier variant at this batch ran out of memory
-                    yield Result.for_case(case, config, SKIPPED, stop)
-                    continue
-                compiler = COMPILERS[ctx.framework] if case.variant == "compiled" else None
-                try:
-                    result = measure(
-                        case,
-                        config,
-                        ctx.hardware,
-                        adapter,
-                        built.variant(case.variant),
-                        built.inputs,
-                        cost=built.cost,
-                        operations=built.profile.operations,
-                        param_bytes=built.profile.memory.parameter_bytes,
-                        extra={**extra_base, "compiler": compiler},
-                    )
-                    if result.peak_allocated_bytes and memory.inference_minimum_bytes:
-                        result.extra["memory_overhead_ratio"] = (
-                            result.peak_allocated_bytes / memory.inference_minimum_bytes
-                        )
-                    yield result
-                except Exception as exc:  # noqa: BLE001
-                    yield error_result(case, config, exc)
-                    if is_out_of_memory(exc):
-                        stop = f"batch {batch} ran out of memory"
+                yield Result.for_case(case, config, SKIPPED, stops[arch])
+            continue
+        try:
+            built = BUILDERS[ctx.framework](ctx, arch, batch)
+        except Exception as exc:  # noqa: BLE001 - one row per case, then carry on
+            for case in group:
+                yield error_result(case, config, exc)
+            if is_out_of_memory(exc):
+                stops[arch] = f"batch {batch} ran out of memory"
+            release_memory()
+            continue
+        too_big = ctx.exceeds_budget(built.profile.memory)
+        if too_big is not None:
+            for case in group:
+                yield Result.for_case(case, config, SKIPPED, too_big)
+            stops[arch] = f"batch {batch} already exceeds the memory budget"
             del built
             release_memory()
+            continue
+        memory = built.profile.memory
+        extra_base = {
+            "architecture": configs.describe(arch, config.scale),
+            "memory_min_bytes": memory.inference_minimum_bytes,
+            "memory_conservative_bytes": memory.inference_conservative_bytes,
+        }
+        for case in group:
+            if arch in stops:  # an earlier variant at this batch ran out of memory
+                yield Result.for_case(case, config, SKIPPED, stops[arch])
+                continue
+            compiler = COMPILERS[ctx.framework] if case.variant == "compiled" else None
+            try:
+                result = measure(
+                    case,
+                    config,
+                    ctx.hardware,
+                    adapter,
+                    built.variant(case.variant),
+                    built.inputs,
+                    cost=built.cost,
+                    operations=built.profile.operations,
+                    param_bytes=built.profile.memory.parameter_bytes,
+                    extra={**extra_base, "compiler": compiler},
+                )
+                if result.peak_allocated_bytes and memory.inference_minimum_bytes:
+                    result.extra["memory_overhead_ratio"] = (
+                        result.peak_allocated_bytes / memory.inference_minimum_bytes
+                    )
+                yield note_missing_peak(ctx, result)
+            except Exception as exc:  # noqa: BLE001
+                yield error_result(case, config, exc)
+                if is_out_of_memory(exc):
+                    stops[arch] = f"batch {batch} ran out of memory"
+        del built
+        release_memory()
