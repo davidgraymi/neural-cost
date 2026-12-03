@@ -166,8 +166,11 @@ real hardware.
 ### 1. Cross-framework consistency you can test
 
 Adapters see a model at different granularity. A PyTorch hook records one
-`attention` op, while a JAX trace records the `dot_general`, `exp` and
-`reduce_sum` primitives that implement it. `flop_breakdown` separates
+`layernorm` op, while a JAX trace records the `reduce_sum`, `sub` and `rsqrt`
+primitives that implement it. `JaxAdapter` fuses such elementwise chains, folds
+bias adds into their matmul and collapses `q·kᵀ → softmax → ·v` into one
+`attention` op, so tensor traffic is comparable across adapters; FLOPs still
+follow each adapter's view. `flop_breakdown` separates
 granularity-invariant **dense FLOPs** (contractions, 2 FLOPs per MAC) and
 **unique parameters** from **auxiliary FLOPs** (point-wise work, which depends
 on what the adapter captures). Causal attention is one case where adapters
@@ -674,7 +677,15 @@ have no device timeline, so the field stays `None` there.  `JaxAdapter` traces `
 `conv_general_dilated`, elementwise, comparison and reduction primitives, and
 indexing primitives (`gather`, `scatter*`, `dynamic_slice`,
 `dynamic_update_slice`), and waits for asynchronous device work during
-benchmarks.  Its peak memory is the allocator peak when the warmup or timed
+benchmarks.  It counts traffic at the granularity of the PyTorch and TensorFlow
+adapters, the way XLA's loop fusion runs it: a chain of elementwise primitives
+connected by dataflow (LayerNorm, GELU, softmax) becomes one `elementwise`
+operation (`attrs["fused_ops"]`) that reads each outside input once and writes
+one result, a bias `add` after a matmul or convolution is folded into it, and
+`q·kᵀ → softmax → ·v` with no parameter operands becomes one `attention`
+operation.  Fusion never crosses a `scan`, `while` or `cond`, and a chain is
+cut after any value read elsewhere.  `JaxAdapter(fuse_elementwise=False)`
+keeps one operation per primitive.  Its peak memory is the allocator peak when the warmup or timed
 calls raised it (GPU, TPU, jax-mps), otherwise (and on CPU) the peak of XLA's
 compiled memory plan for jitted functions; reserved memory is the allocator
 pool, never its capacity limit.  Counters a backend reports as -1 are treated

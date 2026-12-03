@@ -2,7 +2,7 @@
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from statistics import median
 from time import perf_counter_ns
 from typing import Any
@@ -23,6 +23,7 @@ _PASSTHROUGH_PRIMITIVES = frozenset(
         "expand_dims",
         "copy",
         "broadcast_in_dim",
+        "stop_gradient",
     }
 )
 
@@ -47,6 +48,7 @@ _ELEMENTWISE_PRIMITIVES = frozenset(
         "reduce_max",
         "div",
         "erf",
+        "erfc",
         "min",
         "pow",
         "square",
@@ -138,6 +140,17 @@ def _dot_general_flops(lhs: tuple[int, ...], rhs: tuple[int, ...], dimension_num
     return 2 * (numel(lhs) * numel(rhs)) // shared if shared else 0
 
 
+def _contraction(
+    lhs: tuple[int, ...], rhs: tuple[int, ...], dimension_numbers: Any
+) -> tuple[int, int, int, int]:
+    """``(batch, lhs free, rhs free, contracted)`` element counts of a ``dot_general``."""
+    (lhs_contract, _), (lhs_batch, _) = dimension_numbers
+    batch = math.prod(lhs[axis] for axis in lhs_batch)
+    contract = math.prod(lhs[axis] for axis in lhs_contract)
+    shared = batch * contract or 1
+    return batch, numel(lhs) // shared, numel(rhs) // shared, contract
+
+
 def _sub_jaxprs(equation: Any) -> list[tuple[Any, int]]:
     """Return ``(jaxpr, outer_invar_offset)`` pairs for higher-order primitives."""
     params = equation.params
@@ -222,6 +235,336 @@ def _aval_bytes(var: Any) -> int:
 
 def _as_jaxpr(value: Any) -> Any:
     return getattr(value, "jaxpr", value)
+
+
+# Higher-order primitives whose bodies repeat or branch: fusion never crosses them.
+# Other calls (``jit``, ``custom_jvp_call``, ``remat``) are inlined.
+_LOOPS_AND_BRANCHES = frozenset({"scan", "while", "cond"})
+
+_BIAS_PRODUCERS = frozenset({"matmul", "conv", "conv2d"})
+
+
+@dataclass(slots=True)
+class _Leaf:
+    """One translated equation, with the dataflow needed to fuse it with its neighbours.
+
+    ``inputs`` and ``output`` are value keys: layout-only primitives and inlined
+    ``jit`` calls map their outputs to the key of the value they forward.
+    """
+
+    op: Operation
+    primitive: str
+    inputs: tuple[int, ...]
+    params: frozenset[int]
+    output: int
+    scope: str
+    # ``dot_general`` only: (batch, lhs free, rhs free, contracted) element counts.
+    contraction: tuple[int, int, int, int] | None = None
+
+
+def _shape_bytes(entry: tuple[tuple[int, ...], int]) -> int:
+    shape, itemsize = entry
+    return numel(shape) * itemsize
+
+
+def _repeat(op: Operation) -> int:
+    value = op.attrs.get("repeat", 1)
+    return int(value) if isinstance(value, int | float) else 1
+
+
+def _common_scope(left: str, right: str) -> str | None:
+    """The enclosing scope of two related scopes, or ``None`` for sibling scopes."""
+    if left == right or right.startswith(left + "/") or not left:
+        return left
+    if left.startswith(right + "/") or not right:
+        return right
+    return None
+
+
+def _fuse(
+    records: list[_Leaf | None],
+    shapes: dict[int, tuple[tuple[int, ...], int]],
+    escaped: set[int],
+) -> list[Operation]:
+    """Merge elementwise chains into one operation each, as XLA's loop fusion does.
+
+    A jaxpr spells LayerNorm, GELU or softmax as a dozen elementwise
+    primitives.  Costing each one separately counts a full read and write of
+    the tensor per primitive, where XLA (and the PyTorch and TensorFlow
+    adapters, which see one module or layer) count one.  So:
+
+    * A bias ``add`` straight after a matmul or convolution with a parameter
+      weight is folded into that operation, as ``nn.Linear`` counts its bias.
+    * Consecutive elementwise primitives connected by dataflow, with the same
+      repeat count and in related name scopes, become one ``elementwise``
+      operation that reads each outside input once and writes its result.
+      A chain is cut after any value that is also used outside it, so every
+      fused operation writes exactly one tensor.
+
+    ``None`` entries in ``records`` mark loop and branch boundaries.
+    """
+    uses: dict[int, list[int]] = {}
+    for position, leaf in enumerate(records):
+        if leaf is not None:
+            for key in dict.fromkeys(leaf.inputs):
+                uses.setdefault(key, []).append(position)
+
+    def fusible(leaf: _Leaf | None) -> bool:
+        return (
+            leaf is not None
+            and leaf.op.kind == "elementwise"
+            and leaf.primitive in _ELEMENTWISE_PRIMITIVES
+        )
+
+    ops: list[Operation | None] = [leaf.op if leaf else None for leaf in records]
+
+    # 1. Fold ``matmul + bias`` into the matmul.
+    for position, leaf in enumerate(records[:-1]):
+        bias = records[position + 1]
+        if (
+            leaf is None
+            or bias is None
+            or leaf.op.kind not in _BIAS_PRODUCERS
+            or "parameter_id" not in leaf.op.attrs
+            or bias.primitive != "add"
+            or bias.op.output != leaf.op.output
+            or _repeat(bias.op) != _repeat(leaf.op)
+            or leaf.output in escaped
+            or uses.get(leaf.output) != [position + 1]
+        ):
+            continue
+        others = [key for key in bias.inputs if key != leaf.output]
+        if len(others) != 1 or others[0] not in bias.params or others[0] not in shapes:
+            continue
+        attrs = dict(leaf.op.attrs)
+        weight_bytes = numel(leaf.op.inputs[1]) * leaf.op.dtype_bytes
+        declared = attrs.get("parameter_bytes", weight_bytes)
+        declared = int(declared) if isinstance(declared, int | float) else weight_bytes
+        attrs["parameter_bytes"] = max(declared, weight_bytes) + _shape_bytes(shapes[others[0]])
+        ops[position] = replace(leaf.op, attrs=attrs)
+        ops[position + 1] = None
+        records[position + 1] = None  # its output is now an outside input
+        escaped.add(bias.output)
+
+    # 2. Group connected elementwise chains.
+    runs: list[list[int]] = []
+    run: list[int] = []
+    touched: set[int] = set()  # values the run computes or reads, except parameters
+    scope = ""
+    for position, leaf in enumerate(records):
+        if leaf is None or not fusible(leaf):
+            run = []
+            continue
+        joined = None
+        if run:
+            first = records[run[0]]
+            assert first is not None
+            if _repeat(first.op) == _repeat(leaf.op) and touched.intersection(leaf.inputs):
+                joined = _common_scope(scope, leaf.scope)
+        if joined is None:
+            run = [position]
+            runs.append(run)
+            touched = set()
+            scope = leaf.scope
+        else:
+            run.append(position)
+            scope = joined
+        touched.add(leaf.output)
+        touched.update(key for key in leaf.inputs if key not in leaf.params)
+
+    members: dict[int, list[int]] = {}
+    for run in runs:
+        if len(run) < 2:
+            continue
+        index_in_run = {position: i for i, position in enumerate(run)}
+        last_use: list[int | None] = []
+        for position in run:
+            leaf = records[position]
+            assert leaf is not None
+            users = uses.get(leaf.output, [])
+            if leaf.output in escaped or any(user not in index_in_run for user in users):
+                last_use.append(None)  # also read outside the run
+            else:
+                last_use.append(max((index_in_run[user] for user in users), default=0))
+        start = 0
+        while start < len(run):
+            end = start
+            cursor = start
+            valid = True
+            while cursor <= end:
+                reach = last_use[cursor]
+                if reach is None:
+                    if cursor != end:
+                        valid = False  # an inner value escapes: leave this piece unfused
+                    break
+                end = max(end, reach)
+                cursor += 1
+            piece = run[start : end + 1]
+            if valid and len(piece) > 1:
+                leaves = [leaf for p in piece if (leaf := records[p]) is not None]
+                ops[piece[0]] = _fused_operation(leaves, shapes)
+                for p in piece[1:]:
+                    ops[p] = None
+                members[piece[0]] = piece
+            start = end + 1
+
+    _collapse_attention(records, ops, members, uses, escaped, shapes)
+    return [op for op in ops if op is not None]
+
+
+def _collapse_attention(
+    records: list[_Leaf | None],
+    ops: list[Operation | None],
+    members: dict[int, list[int]],
+    uses: dict[int, list[int]],
+    escaped: set[int],
+    shapes: dict[int, tuple[tuple[int, ...], int]],
+) -> None:
+    """Replace ``scores = q·kᵀ; p = softmax(scores); p·v`` with one ``attention`` op.
+
+    ``jax.nn.dot_product_attention`` (with the XLA implementation) and
+    hand-written attention spell the score matrix out, so it would be counted
+    as written and read twice, where the PyTorch and TensorFlow adapters
+    count one fused attention kernel.  The score and probability tensors must
+    feed only the softmax and the second product, neither product may have a
+    parameter operand, and the softmax must contain an ``exp``.
+    """
+    producers = {leaf.output: p for p, leaf in enumerate(records) if leaf is not None}
+    piece_of = {p: first for first, piece in members.items() for p in piece}
+
+    def matmul_at(position: int) -> _Leaf | None:
+        leaf = records[position]
+        op = ops[position]
+        if (
+            leaf is None
+            or op is None
+            or leaf.contraction is None
+            or "parameter_id" in op.attrs
+            or op.kind != "matmul"
+        ):
+            return None
+        return leaf
+
+    for first, piece in members.items():
+        leaves = [records[p] for p in piece]
+        if any(leaf is None for leaf in leaves) or ops[first] is None:
+            continue
+        softmax = [leaf for leaf in leaves if leaf is not None]
+        if not any(leaf.primitive == "exp" for leaf in softmax):
+            continue
+        result = softmax[-1].output
+        consumers = uses.get(result, [])
+        if result in escaped or len(consumers) != 1:
+            continue
+        produced = {leaf.output for leaf in softmax}
+        outside = [
+            key
+            for key in dict.fromkeys(key for leaf in softmax for key in leaf.inputs)
+            if key not in produced and not any(key in leaf.params for leaf in softmax)
+        ]
+        score_sources = [producers[key] for key in outside if key in producers]
+        candidates = [p for p in score_sources if matmul_at(p) is not None]
+        if len(candidates) != 1:
+            continue
+        a_pos, b_pos = candidates[0], consumers[0]
+        scores_leaf, values_leaf = records[a_pos], matmul_at(b_pos)
+        if scores_leaf is None or values_leaf is None or values_leaf.contraction is None:
+            continue
+        scores = scores_leaf.output
+        if scores in escaped or any(piece_of.get(user) != first for user in uses.get(scores, [])):
+            continue
+        assert scores_leaf.contraction is not None
+        batch, q_len, kv_len, head_dim = scores_leaf.contraction
+        v_batch, _, _, v_contract = values_leaf.contraction
+        repeat = _repeat(scores_leaf.op)
+        if (
+            v_contract != kv_len
+            or v_batch != batch
+            or _repeat(values_leaf.op) != repeat
+            or len(values_leaf.inputs) != 2
+        ):
+            continue
+        value_key = next(key for key in values_leaf.inputs if key != result)
+        if value_key not in shapes or any(key not in shapes for key in outside):
+            continue
+        value_dim = numel(values_leaf.op.output) // (batch * q_len) if batch * q_len else 0
+        q_shape, k_shape = scores_leaf.op.inputs
+        lead = q_shape[0] if q_shape and batch % q_shape[0] == 0 else 1
+        if value_dim <= 0 or value_dim * batch * q_len != numel(values_leaf.op.output):
+            continue
+        heads = batch // lead
+        attrs: dict[str, Any] = {
+            "num_heads": heads,
+            "seq_len": q_len,
+            "kv_len": kv_len,
+            "head_dim": head_dim,
+            "include_projections": 0,
+        }
+        if repeat > 1:
+            attrs["repeat"] = repeat
+        value_shape = shapes[value_key][0]
+        if len(values_leaf.op.inputs) == len(values_leaf.inputs):
+            value_shape = values_leaf.op.inputs[values_leaf.inputs.index(value_key)]
+        extra = [shapes[key][0] for key in outside if key != scores]  # e.g. a mask
+        scope = _common_scope(scores_leaf.scope, values_leaf.scope) or ""
+        for leaf in softmax:
+            scope = _common_scope(scope, leaf.scope) or ""
+        index = scores_leaf.op.name.rpartition("_")[2]
+        ops[b_pos] = Operation(
+            _join_scope(scope, f"attention_{index}"),
+            "attention",
+            (q_shape, k_shape, value_shape, *extra),
+            (lead, heads, q_len, value_dim),
+            values_leaf.op.dtype_bytes,
+            attrs,
+        )
+        ops[a_pos] = ops[first] = None
+
+
+def _fused_operation(
+    leaves: list[_Leaf], shapes: dict[int, tuple[tuple[int, ...], int]]
+) -> Operation:
+    """One ``elementwise`` operation for a fused chain of elementwise primitives."""
+    from ..estimate import estimate_operation
+
+    produced = {leaf.output for leaf in leaves}
+    outside = [
+        key
+        for key in dict.fromkeys(key for leaf in leaves for key in leaf.inputs)
+        if key not in produced and key in shapes
+    ]
+    last = leaves[-1].op
+    repeat = _repeat(last)
+    flops = sum(estimate_operation(leaf.op).flops for leaf in leaves) // repeat
+    attrs: dict[str, Any] = {
+        "flops_per_element": flops / numel(last.output),
+        "fused_ops": len(leaves),
+    }
+    if repeat > 1:
+        attrs["repeat"] = repeat
+    params = [key for key in outside if any(key in leaf.params for leaf in leaves)]
+    if params:
+        attrs["parameter_id"] = next(
+            leaf.op.attrs["parameter_id"] for leaf in leaves if "parameter_id" in leaf.op.attrs
+        )
+        attrs["parameter_bytes"] = sum(_shape_bytes(shapes[key]) for key in params)
+    # Inputs are expressed in the result's element size, so mixed-precision
+    # inputs keep their byte count.
+    inputs = []
+    for key in outside:
+        size = _shape_bytes(shapes[key])
+        shape = (
+            shapes[key][0]
+            if shapes[key][1] == last.dtype_bytes
+            else (max(1, -(-size // last.dtype_bytes)),)
+        )
+        inputs.append(shape)
+    scope = leaves[0].scope
+    for leaf in leaves[1:]:
+        scope = _common_scope(scope, leaf.scope) or ""
+    first_index = leaves[0].op.name.rpartition("_")[2]
+    name = _join_scope(scope, f"fusion_{first_index}")
+    return Operation(name, "elementwise", tuple(inputs), last.output, last.dtype_bytes, attrs)
 
 
 def _import_jax() -> Any:
@@ -332,6 +675,14 @@ class JaxAdapter(FrameworkAdapter):
     By default every argument after the first is treated as a parameter,
     together with any arrays closed over by the traced function.
 
+    By default (``fuse_elementwise=True``) traffic is counted at the
+    granularity of the PyTorch and TensorFlow adapters: connected chains of
+    elementwise primitives (LayerNorm, GELU, softmax) become one operation, a
+    bias ``add`` is folded into the matmul or convolution before it (its FLOPs
+    are dropped, as for ``nn.Linear``), and ``q·kᵀ → softmax → ·v`` becomes
+    one ``attention`` operation.  ``fuse_elementwise=False`` keeps one
+    operation per primitive.
+
     On accelerators :meth:`benchmark` runs a second, separate pass under
     ``jax.profiler`` to report device busy time; ``trace_device_time=False``
     skips it.
@@ -346,8 +697,10 @@ class JaxAdapter(FrameworkAdapter):
         trip_counts: Mapping[int, int] | None = None,
         default_trip_count: int | None = None,
         trace_device_time: bool = True,
+        fuse_elementwise: bool = True,
     ) -> None:
         self.trace_device_time = trace_device_time
+        self.fuse_elementwise = fuse_elementwise
         self.parameter_argnums = tuple(parameter_argnums) if parameter_argnums is not None else None
         self.trip_counts = dict(trip_counts or {})
         if any(count < 0 for count in self.trip_counts.values()):
@@ -392,20 +745,44 @@ class JaxAdapter(FrameworkAdapter):
         for var, value in zip(jaxpr.constvars, closed.consts, strict=False):
             param_vars[id(var)] = (id(value), _aval_bytes(var))
 
-        operations: list[Operation] = []
+        records: list[_Leaf | None] = []
+        self._alias: dict[int, int] = {}
+        self._shapes: dict[int, tuple[tuple[int, ...], int]] = {}
+        self._escaped: set[int] = set()
         counter = [0]
-        self._walk(jaxpr, param_vars, 1, operations, counter)
+        self._walk(jaxpr, param_vars, 1, records, counter)
+        self._escape(jaxpr.outvars)
         self.coverage = Coverage.from_counts(
             self._modeled, self._free, self._unmodeled, self._unmodeled_bytes
         )
-        return operations
+        if not self.fuse_elementwise:
+            return [leaf.op for leaf in records if leaf is not None]
+        return _fuse(records, self._shapes, self._escaped)
+
+    def _key(self, var: Any) -> int:
+        """The value ``var`` holds, following layout-only ops and inlined calls."""
+        key = self._alias.get(id(var))
+        if key is None:
+            key = id(var)
+            aval = getattr(var, "aval", None)
+            if key not in self._shapes and aval is not None and hasattr(aval, "shape"):
+                shape = tuple(int(d) for d in aval.shape)
+                self._shapes[key] = (shape, int(aval.dtype.itemsize))
+        return key
+
+    def _keys(self, variables: Sequence[Any]) -> list[int]:
+        return [self._key(var) for var in variables if not _is_literal(var)]
+
+    def _escape(self, variables: Sequence[Any]) -> None:
+        """Mark values read by something fusion cannot see into."""
+        self._escaped.update(self._keys(variables))
 
     def _walk(
         self,
         jaxpr: Any,
         param_vars: dict[int, tuple[int, int]],
         repeat: int,
-        operations: list[Operation],
+        records: list[_Leaf | None],
         counter: list[int],
         scope: str = "",
     ) -> None:
@@ -416,6 +793,7 @@ class JaxAdapter(FrameworkAdapter):
             eqn_scope = _join_scope(scope, str(getattr(equation.source_info, "name_stack", "")))
             subs = _sub_jaxprs(equation)
             if subs:
+                inline = primitive not in _LOOPS_AND_BRANCHES
                 inner_repeat = repeat
                 if primitive == "scan":
                     inner_repeat = repeat * int(equation.params.get("length", 1))
@@ -423,7 +801,9 @@ class JaxAdapter(FrameworkAdapter):
                     inner_repeat = repeat * self._while_trip_count(equation, index)
                     if inner_repeat == 0:
                         continue
-                branch_results: list[list[Operation]] = []
+                if not inline:
+                    self._escape(equation.invars)
+                branch_results: list[list[_Leaf | None]] = []
                 for sub, offset in subs:
                     inner = _as_jaxpr(sub)
                     inner_params: dict[int, tuple[int, int]] = {}
@@ -431,40 +811,74 @@ class JaxAdapter(FrameworkAdapter):
                     for inner_var, outer_var in zip(inner.invars, outer_vars, strict=False):
                         if id(outer_var) in param_vars:
                             inner_params[id(inner_var)] = param_vars[id(outer_var)]
+                        if inline and not _is_literal(outer_var):
+                            self._alias[id(inner_var)] = self._key(outer_var)
                     consts = getattr(sub, "consts", ())
                     for position, const in enumerate(getattr(inner, "constvars", ())):
                         key = id(consts[position]) if position < len(consts) else id(const)
                         inner_params[id(const)] = (key, _aval_bytes(const))
-                    collected: list[Operation] = []
+                    collected: list[_Leaf | None] = []
                     inner_scope = eqn_scope
                     if primitive in {"pjit", "jit", "closed_call", "core_call"}:
                         inner_scope = _join_scope(eqn_scope, str(equation.params.get("name", "")))
                     self._walk(inner, inner_params, inner_repeat, collected, counter, inner_scope)
+                    if inline:
+                        for outer_out, inner_out in zip(
+                            equation.outvars, inner.outvars, strict=False
+                        ):
+                            if not _is_literal(inner_out):
+                                self._alias[id(outer_out)] = self._key(inner_out)
+                    else:
+                        self._escape(inner.outvars)
                     branch_results.append(collected)
                 if primitive == "cond" and branch_results:
                     from ..estimate import estimate_operations
 
-                    def cost(ops: list[Operation]) -> tuple[int, int]:
-                        total = estimate_operations(ops)
+                    def cost(leaves: list[_Leaf | None]) -> tuple[int, int]:
+                        total = estimate_operations(leaf.op for leaf in leaves if leaf)
                         return total.flops, total.total_bytes
 
-                    costliest = max(branch_results, key=cost)
-                    operations.extend(costliest)
-                else:
-                    for collected in branch_results:
-                        operations.extend(collected)
+                    branch_results = [max(branch_results, key=cost)]
+                for collected in branch_results:
+                    if not inline:
+                        records.append(None)
+                    records.extend(collected)
+                    if not inline:
+                        records.append(None)
                 continue
 
-            before = len(operations)
-            if self._translate(equation, index, param_vars, repeat, operations) == "free":
+            created: list[Operation] = []
+            outcome = self._translate(equation, index, param_vars, repeat, created)
+            if outcome == "free":
                 self._free += 1
-            elif len(operations) > before:
+                if primitive not in _PASSTHROUGH_PRIMITIVES:
+                    self._escape(equation.invars)
+            elif created:
                 self._modeled += 1
-                if eqn_scope:
-                    operations[before:] = [
-                        replace(op, name=f"{eqn_scope}/{op.name}") for op in operations[before:]
-                    ]
+                inputs = [var for var in equation.invars if not _is_literal(var)]
+                contraction = None
+                if primitive == "dot_general" and len(created[0].inputs) == 2:
+                    contraction = _contraction(
+                        *created[0].inputs, equation.params["dimension_numbers"]
+                    )
+                for op in created:
+                    if eqn_scope:
+                        op = replace(op, name=f"{eqn_scope}/{op.name}")
+                    records.append(
+                        _Leaf(
+                            op,
+                            primitive,
+                            tuple(self._key(var) for var in inputs),
+                            frozenset(self._key(var) for var in inputs if id(var) in param_vars),
+                            self._key(equation.outvars[0]),
+                            eqn_scope,
+                            contraction,
+                        )
+                    )
+                for extra in equation.outvars[1:]:
+                    self._escape([extra])  # only the first result is modeled
             else:
+                self._escape(equation.invars)
                 self._unmodeled.append(primitive)
                 self._unmodeled_bytes += repeat * sum(_aval_bytes(v) for v in equation.outvars)
 
@@ -483,6 +897,9 @@ class JaxAdapter(FrameworkAdapter):
             if id(source) in param_vars:
                 for out in equation.outvars:
                     param_vars[id(out)] = param_vars[id(source)]
+            if not _is_literal(source):
+                for out in equation.outvars:
+                    self._alias[id(out)] = self._key(source)
             return "free"
 
         in_avals = [value.aval for value in equation.invars if hasattr(value, "aval")]
