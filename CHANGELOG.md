@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The file is maintained 
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/); do not edit it by hand.
 
+## [0.22.0](https://github.com/davidgraymi/neural-cost/compare/v0.21.1...v0.22.0) (2026-12-03)
+
+
+### Features
+
+* measure memory bandwidth and FLOP/s on each device ([#144](https://github.com/davidgraymi/neural-cost/issues/144)) ([98e1dd9](https://github.com/davidgraymi/neural-cost/commit/98e1dd9390521a15db53af7534342d9b986b410c)), closes [#123](https://github.com/davidgraymi/neural-cost/issues/123)
+
+
+### Bug Fixes
+
+* measure peak memory on MPS and mark unmeasured cases in the report ([#141](https://github.com/davidgraymi/neural-cost/issues/141)) ([b905730](https://github.com/davidgraymi/neural-cost/commit/b905730433b54d7c02bdf2cf5b1456854fff923b)), closes [#122](https://github.com/davidgraymi/neural-cost/issues/122)
+* measure TensorFlow CPU peak memory with the BFC allocator ([#147](https://github.com/davidgraymi/neural-cost/issues/147)) ([e210740](https://github.com/davidgraymi/neural-cost/commit/e210740569fdf0674e4e231098d3eeac858516e1)), closes [#143](https://github.com/davidgraymi/neural-cost/issues/143)
+
 ## [0.21.1](https://github.com/davidgraymi/neural-cost/compare/v0.21.0...v0.21.1) (2026-12-01)
 
 
