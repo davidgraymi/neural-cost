@@ -82,23 +82,23 @@ class Context:
         """
         return self.framework == "jax" and self.device == "mps"
 
-    def exceeds_budget(self, memory: Any) -> str | None:
-        """Why a model with this :class:`~neural_cost.MemoryEstimate` would not fit, or None.
+    def exceeds_budget(self, need_bytes: int | None) -> str | None:
+        """Why a model expected to hold ``need_bytes`` would not fit, or None.
 
-        Every framework on a device uses the same budget and estimate, so they
-        skip the same configurations.  Some backends (jax-mps) never raise an
-        out-of-memory error: an oversized model swaps until the OS kills the
-        process, so it has to be skipped before it runs.
+        Some backends (jax-mps) never raise an out-of-memory error: an
+        oversized model swaps until the OS kills the process, so it has to be
+        skipped before it runs.  Callers pass a framework-independent estimate
+        (:func:`benchmarks.models.configs.inference_footprint`), so every
+        framework on a device skips the same configurations (issue #149).
         """
         from benchmarks.harness import ALLOCATOR_OVERHEAD
 
-        if self.memory_budget_bytes is None or memory is None:
+        if self.memory_budget_bytes is None or need_bytes is None:
             return None
-        need = memory.parameter_bytes + memory.conservative_peak_activation_bytes
-        if need * ALLOCATOR_OVERHEAD <= self.memory_budget_bytes:
+        if need_bytes * ALLOCATOR_OVERHEAD <= self.memory_budget_bytes:
             return None
         return (
-            f"needs ~{need * ALLOCATOR_OVERHEAD / 2**30:.1f} GiB with allocator overhead, "
+            f"needs ~{need_bytes * ALLOCATOR_OVERHEAD / 2**30:.1f} GiB with allocator overhead, "
             f"budget {self.memory_budget_bytes / 2**30:.1f} GiB"
         )
 
