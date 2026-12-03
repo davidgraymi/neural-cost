@@ -62,6 +62,11 @@ print(gap.render(top=5))
 - **Per-module view:** `gap.render(top=8, group_by_scope=True)` sums
   operations per Flax module or `jax.named_scope`, such as
   `ResNet/Block_0/GroupNorm_0` vs `ResNet/Block_0/Conv_0`.
+- **Granularity:** chains of elementwise primitives (LayerNorm, GELU,
+  softmax) are fused into one `elementwise` operation, a bias `add` is folded
+  into its matmul or conv, and `q·kᵀ → softmax → ·v` becomes one `attention`
+  operation, so bytes match the PyTorch and TensorFlow adapters.
+  `JaxAdapter(fuse_elementwise=False)` keeps one operation per primitive.
 - **`while_loop` with a data-dependent trip count** (tree search, rollouts):
   pass `JaxAdapter(trip_counts={0: 16})` or `default_trip_count=...`.
   Without either, the body is counted once with a warning. Check
