@@ -546,11 +546,16 @@ zero; the Coverage table counts the cases that have one. How each is measured:
   counter cannot be reset, so it counts only when this case raised it, falling
   back to XLA's compiled memory plan, which exists only for jitted functions.
   Eager cases on the CPU (no allocator statistics) therefore have no value.
+  The compiled plan of an eager function would understate it, since compiling
+  fuses away intermediates, and the process's resident set size does not grow
+  once warmup has sized the heap, so neither stands in for it.
   jax-mps gives no compiled plan, so its cases run from the smallest estimated
   footprint to the largest; one that still does not raise the counter has no
   value, and the Coverage table's Note says why.
-- TensorFlow: the GPU allocator's peak, reset after warmup. TensorFlow has no
-  CPU allocator statistics, so CPU cases have no value."""
+- TensorFlow: the allocator's peak, reset after warmup. TensorFlow's default
+  CPU allocator keeps no statistics, so CPU workers run with
+  `TF_CPU_ALLOCATOR_USE_BFC=true`, the BFC allocator the GPU uses. CPU timings
+  are therefore taken with that allocator, not TensorFlow's default."""
 
 
 #: Hand-written notes kept next to ``results.json`` (diagnoses of anomalies, upstream

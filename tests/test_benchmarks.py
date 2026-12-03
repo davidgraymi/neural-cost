@@ -189,6 +189,7 @@ def test_worker_environment_pins_each_framework_to_its_device(monkeypatch):
         "XLA_PYTHON_CLIENT_PREALLOCATE",
         "TF_FORCE_GPU_ALLOW_GROWTH",
         "CUDA_VISIBLE_DEVICES",
+        "TF_CPU_ALLOCATOR_USE_BFC",
     ):
         monkeypatch.delenv(name, raising=False)
     env = harness.worker_environment("jax", "cpu", "cpu", 7)
@@ -204,6 +205,16 @@ def test_worker_environment_pins_each_framework_to_its_device(monkeypatch):
     assert "CUDA_VISIBLE_DEVICES" not in harness.worker_environment(
         "tensorflow", "cuda", "/GPU:0", 0
     )
+    # TensorFlow CPU workers use the BFC allocator so they report a peak.
+    tf_cpu = harness.worker_environment("tensorflow", "cpu", "/CPU:0", 0)
+    assert tf_cpu["TF_CPU_ALLOCATOR_USE_BFC"] == "true"
+    assert "TF_CPU_ALLOCATOR_USE_BFC" not in env
+    assert "TF_CPU_ALLOCATOR_USE_BFC" not in harness.worker_environment(
+        "tensorflow", "cuda", "/GPU:0", 0
+    )
+    monkeypatch.setenv("TF_CPU_ALLOCATOR_USE_BFC", "false")  # the user's choice wins
+    tf_cpu = harness.worker_environment("tensorflow", "cpu", "/CPU:0", 0)
+    assert tf_cpu["TF_CPU_ALLOCATOR_USE_BFC"] == "false"
 
 
 def _payload():

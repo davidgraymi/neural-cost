@@ -31,6 +31,10 @@ timing.
 `TensorFlowAdapter` captures the equivalent Keras layers, waits for every
 device after each benchmark call (`tf.test.experimental.sync_devices`), and
 returns peak and current allocator bytes for the GPU holding the inputs.
+TensorFlow's default CPU allocator keeps no statistics, so CPU measurements
+have a peak only when the process starts with `TF_CPU_ALLOCATOR_USE_BFC=true`,
+which switches the CPU to the BFC allocator the GPU uses.  That allocator can
+also change CPU timings (MobileNetV2 ran about 15% faster under it on an Apple M3).
 On accelerators, `JaxAdapter` and `TensorFlowAdapter` then run a separate pass
 under `jax.profiler` / `tf.profiler` and report `trace_device_time_seconds`:
 the time each device had a kernel running, with overlapping streams merged
@@ -43,8 +47,10 @@ benchmarks.  Its peak memory is the allocator peak when the warmup or timed
 calls raised it (GPU, TPU, jax-mps), otherwise (and on CPU) the peak of XLA's
 compiled memory plan for jitted functions; reserved memory is the allocator
 pool, never its capacity limit.  Counters a backend reports as -1 are treated
-as unknown.  TensorFlow has no CPU allocator statistics, so CPU measurements
-have no peak.
+as unknown.  The CPU backend has no allocator statistics, so an eager (not
+jitted) function on the CPU has no peak: compiling it to read XLA's plan would
+fuse away the intermediates eager mode keeps, and the process's resident set
+size cannot see memory the allocator reuses after warmup.
 
 Every `Measurement` also reports `min_seconds` and `relative_spread` (the
 interquartile range of the samples divided by the median).  When the spread

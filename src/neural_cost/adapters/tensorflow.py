@@ -501,7 +501,10 @@ class TensorFlowAdapter(FrameworkAdapter):
         sample waits for the devices with ``tf.test.experimental.sync_devices``
         (TensorFlow 2.13+), falling back to waiting on the outputs.  The
         allocator peak is reset after warmup, on the GPU holding the inputs.
-        TensorFlow exposes no CPU allocator statistics.
+        On the CPU, TensorFlow's default allocator keeps no statistics, so
+        peak and current memory are reported only when the process was
+        started with ``TF_CPU_ALLOCATOR_USE_BFC=true``, which switches the CPU
+        to the same BFC allocator the GPU uses (and can change CPU timings).
         """
         try:
             import tensorflow as tf
@@ -510,15 +513,16 @@ class TensorFlowAdapter(FrameworkAdapter):
         if warmup < 0 or repeats < 1:
             raise ValueError("warmup must be non-negative and repeats must be at least one")
 
-        memory_device = _input_gpu(tf, args, kwargs)
+        gpu = _input_gpu(tf, args, kwargs)
         sync = _device_sync(tf)
         for _ in range(warmup):
             sync(function(*args, **kwargs))
-        if memory_device is not None:
-            try:
-                tf.config.experimental.reset_memory_stats(memory_device)
-            except (RuntimeError, ValueError):
-                memory_device = None
+        # The default CPU allocator has no statistics and refuses the reset.
+        memory_device: str | None = gpu or "CPU:0"
+        try:
+            tf.config.experimental.reset_memory_stats(memory_device)
+        except (RuntimeError, ValueError):
+            memory_device = None
         from ..profiler import timed_samples
 
         samples, calls, overhead = timed_samples(
@@ -535,13 +539,13 @@ class TensorFlowAdapter(FrameworkAdapter):
             except (RuntimeError, ValueError):
                 pass
         traced = None
-        if memory_device is not None and getattr(self, "trace_device_time", True):
+        if gpu is not None and getattr(self, "trace_device_time", True):
             traced = _profile_device_time(tf, function, args, kwargs, repeats, sync)
         return Measurement(
             median(samples),
             tuple(samples),
             info.get("peak"),
-            memory_device or "cpu",
+            gpu or "cpu",
             info.get("current"),
             trace_event_count=traced.event_count if traced else None,
             trace_device_time_seconds=traced.total_seconds if traced else None,
