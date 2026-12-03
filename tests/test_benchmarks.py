@@ -616,3 +616,69 @@ def test_coverage_counts_cases_with_a_measured_peak():
     csv_rows = harness.to_csv(rows).splitlines()
     header = csv_rows[0].split(",")
     assert csv_rows[2].split(",")[header.index("peak_allocated_bytes")] == ""
+
+
+# ---------------------------------------------------------------------------
+# Memory-budget skips are the same in every framework (issue #149)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("scale", ["micro", "standard", "production"])
+@pytest.mark.parametrize("arch", ["FF DNN", "ConvNeXt", "ViT", "Transformer"])
+def test_inference_footprint_counts_the_torch_models_parameters(arch, scale):
+    pytest.importorskip("torch")
+    from benchmarks.models import configs, get_model
+
+    model, _ = get_model(arch, framework="torch", scale=scale)
+    params, activations = configs.inference_footprint(arch, scale, 1, 4)
+    assert params == 4 * sum(p.numel() for p in model.parameters())
+    assert configs.inference_footprint(arch, scale, 8, 2) == (params // 2, 4 * activations)
+
+
+def test_inference_footprint_is_none_for_legacy_architectures():
+    from benchmarks.models import configs
+
+    assert configs.inference_footprint("LSTM", "standard", 1, 4) is None
+
+
+def test_every_framework_skips_the_same_configurations(monkeypatch):
+    from types import SimpleNamespace
+
+    from benchmarks.models import configs
+    from benchmarks.suites import models
+
+    # Traced estimates disagree by framework; the skip must not depend on them.
+    traced = {"torch": 1, "jax": 10**12, "tensorflow": 1}
+    built_batches = []
+
+    def build(ctx, arch, batch):
+        built_batches.append((ctx.framework, batch))
+        memory = SimpleNamespace(
+            parameter_bytes=0,
+            conservative_peak_activation_bytes=traced[ctx.framework],
+            inference_minimum_bytes=1,
+            inference_conservative_bytes=1,
+        )
+        profile = SimpleNamespace(memory=memory, operations=[])
+        return models.Built(lambda variant: None, (), profile, None)
+
+    def fake_measure(case, config, *args, **kwargs):
+        return Result.for_case(case, config)
+
+    monkeypatch.setattr(models, "measure", fake_measure)
+    config = RunConfig(scale="standard")
+    params, per_sample = configs.inference_footprint("ConvNeXt", "standard", 1, 4)
+    budget = int((params + 16 * per_sample) * harness.ALLOCATOR_OVERHEAD)  # fits b16, not b64
+    statuses = {}
+    for framework in ("torch", "jax", "tensorflow"):
+        monkeypatch.setitem(models.BUILDERS, framework, build)
+        cases = [
+            Case("models", framework, "cpu", "ConvNeXt", "eager", batch, {"scale": "standard"})
+            for batch in (1, 4, 16, 64)
+        ]
+        ctx = Context(framework, "cpu", "cpu", config, None, memory_budget_bytes=budget)
+        statuses[framework] = [r.status for r in models.run(ctx, cases)]
+
+    assert statuses["torch"] == [harness.OK, harness.OK, harness.OK, harness.SKIPPED]
+    assert statuses["jax"] == statuses["torch"] == statuses["tensorflow"]
+    assert (("jax", 64)) not in built_batches  # skipped before it is built

@@ -58,7 +58,10 @@ every case identically:
   `--spec cuda:312e12:2.0e12`).
 * **Same memory budget.** A configuration whose estimated footprint (times 3
   for allocator pools) exceeds the device's budget is skipped in every
-  framework, along with the larger batches of that architecture.
+  framework, along with the larger batches of that architecture. For
+  inference the footprint comes from the shared model tables (parameters plus
+  the input and the largest block's live tensors), not from each framework's
+  traced graph, so every framework skips the same configurations.
 * **Peak memory on jax-mps.** jax-mps cannot reset its peak-memory counter
   and gives no compiled memory plan, so a case gets a peak only if it raises
   the worker's high-water mark. Its `models` and `validation` cases therefore

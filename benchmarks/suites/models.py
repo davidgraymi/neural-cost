@@ -16,7 +16,9 @@ every accelerator.
 
 A configuration whose estimated footprint does not fit the device's memory
 budget is skipped, along with every larger batch of that architecture; so is
-everything after an out-of-memory error.
+everything after an out-of-memory error.  The inference estimate comes from the
+shared model tables, not the framework's traced graph, so every framework
+skips the same configurations.
 
 On jax-mps the peak-memory counter is a process-wide high-water mark, so the
 configurations run from the smallest expected footprint to the largest, and a
@@ -256,6 +258,29 @@ def _smallest_first(
     }
 
 
+#: Bytes per element of each precision.
+DTYPE_BYTES = {"fp32": 4, "fp16": 2, "bf16": 2}
+
+
+def _shared_footprint(ctx: Context, arch: str, batch: int) -> int | None:
+    """Expected inference footprint of ``arch`` at ``batch``, the same in every framework.
+
+    Worked out from the shared model tables (:func:`configs.inference_footprint`)
+    rather than each framework's traced graph, so PyTorch, JAX and TensorFlow
+    skip the same configurations (issue #149), and before anything is built.
+    None for legacy architectures and the training modes, which only PyTorch
+    runs and which keep every forward activation for the backward pass: those
+    fall back to the traced estimate.
+    """
+    config = ctx.config
+    if config.mode != "inference":
+        return None
+    footprint = configs.inference_footprint(
+        arch, config.scale, batch, DTYPE_BYTES[config.precision]
+    )
+    return None if footprint is None else sum(footprint)
+
+
 def run(ctx: Context, cases: list[Case]) -> Iterator[Result]:
     config = ctx.config
     precisions, modes = SUPPORTED[ctx.framework]
@@ -281,22 +306,30 @@ def run(ctx: Context, cases: list[Case]) -> Iterator[Result]:
             for case in group:
                 yield Result.for_case(case, config, SKIPPED, stops[arch])
             continue
-        try:
-            built = BUILDERS[ctx.framework](ctx, arch, batch)
-        except Exception as exc:  # noqa: BLE001 - one row per case, then carry on
-            for case in group:
-                yield error_result(case, config, exc)
-            if is_out_of_memory(exc):
-                stops[arch] = f"batch {batch} ran out of memory"
-            release_memory()
-            continue
-        too_big = ctx.exceeds_budget(built.profile.memory)
+        shared = _shared_footprint(ctx, arch, batch)
+        too_big = ctx.exceeds_budget(shared)
+        if too_big is None:
+            try:
+                built = BUILDERS[ctx.framework](ctx, arch, batch)
+            except Exception as exc:  # noqa: BLE001 - one row per case, then carry on
+                for case in group:
+                    yield error_result(case, config, exc)
+                if is_out_of_memory(exc):
+                    stops[arch] = f"batch {batch} ran out of memory"
+                release_memory()
+                continue
+            if shared is None:
+                traced = built.profile.memory
+                too_big = ctx.exceeds_budget(
+                    traced.parameter_bytes + traced.conservative_peak_activation_bytes
+                )
+                if too_big is not None:
+                    del built
+                    release_memory()
         if too_big is not None:
             for case in group:
                 yield Result.for_case(case, config, SKIPPED, too_big)
             stops[arch] = f"batch {batch} already exceeds the memory budget"
-            del built
-            release_memory()
             continue
         memory = built.profile.memory
         extra_base = {
