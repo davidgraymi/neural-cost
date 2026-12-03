@@ -222,12 +222,26 @@ def _memory_coverage(results: list[dict]) -> dict[tuple, str]:
     return {key: f"{measured[key]}/{ok[key]}" for key in ok}
 
 
+def _peak_notes(results: list[dict]) -> dict[tuple, str]:
+    """(suite, framework, device) → why its ``ok`` cases have no peak memory, where recorded."""
+    notes: dict[tuple, set[str]] = defaultdict(set)
+    for r in results:
+        note = (r.get("extra") or {}).get("peak_memory_note")
+        if note and r["status"] == OK and r.get("peak_allocated_bytes") is None:
+            notes[(r["suite"], r["framework"], r["device"])].add(note)
+    return {key: "; ".join(sorted(found)) for key, found in notes.items()}
+
+
 def _coverage(results: list[dict]) -> str:
     memory = _memory_coverage(results)
+    peak_notes = _peak_notes(results)
     rows = [
         [suite, FRAMEWORK_LABELS.get(framework, framework), f"`{device}`"]
         + [str(counts[s]) for s in STATUSES]
-        + [memory.get((suite, framework, device), "–"), reason or ""]
+        + [
+            memory.get((suite, framework, device), "–"),
+            "; ".join(filter(None, (reason, peak_notes.get((suite, framework, device))))),
+        ]
         for (suite, framework, device), (counts, reason) in _groups(results).items()
     ]
     note = (
@@ -531,9 +545,10 @@ zero; the Coverage table counts the cases that have one. How each is measured:
 - JAX: the device allocator's `peak_bytes_in_use` (GPU, TPU, jax-mps). The
   counter cannot be reset, so it counts only when this case raised it, falling
   back to XLA's compiled memory plan, which exists only for jitted functions.
-  Eager cases on the CPU (no allocator statistics) therefore have no value, and
-  neither does a jax-mps case smaller than an earlier one in the same worker,
-  as jax-mps gives no compiled plan.
+  Eager cases on the CPU (no allocator statistics) therefore have no value.
+  jax-mps gives no compiled plan, so its cases run from the smallest estimated
+  footprint to the largest; one that still does not raise the counter has no
+  value, and the Coverage table's Note says why.
 - TensorFlow: the GPU allocator's peak, reset after warmup. TensorFlow has no
   CPU allocator statistics, so CPU cases have no value."""
 
@@ -547,7 +562,11 @@ def render(
     payload: dict, figure_paths: dict[str, Path] | None = None, out_dir: Path | None = None
 ) -> str:
     """The full Markdown report, including ``out_dir/NOTES.md`` when it exists."""
-    parts = [_header(payload), _devices(payload), _coverage(payload["results"])]
+    parts = [
+        _header(payload),
+        _devices(payload),
+        _coverage(payload["results"]),
+    ]
     violations = [r for r in payload["results"] if r.get("bound_violation")]
     if violations:
         parts.append(

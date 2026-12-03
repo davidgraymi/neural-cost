@@ -59,6 +59,13 @@ every case identically:
 * **Same memory budget.** A configuration whose estimated footprint (times 3
   for allocator pools) exceeds the device's budget is skipped in every
   framework, along with the larger batches of that architecture.
+* **Peak memory on jax-mps.** jax-mps cannot reset its peak-memory counter
+  and gives no compiled memory plan, so a case gets a peak only if it raises
+  the worker's high-water mark. Its `models` and `validation` cases therefore
+  run from the smallest estimated footprint to the largest (validation
+  calibrates after timing), and a case that still has no peak says why in
+  `extra.peak_memory_note`, which `REPORT.md` repeats in the Coverage table's
+  Note column.
 * **Same output.** Every case becomes one row with the same columns, whatever
   the suite. A case that cannot run still gets a row, with `status`
   `skipped`, `unsupported` or `error` and a `reason`. Floats carry 6
@@ -222,8 +229,9 @@ anomalies in this run, each with an open issue:
   takes the allocator snapshot before warmup so jax-mps peaks count.
   TensorFlow has no CPU allocator statistics. The report's Coverage table
   counts the cases with a measured peak; an empty value means not measured.
-  Remaining gaps: [#142](https://github.com/davidgraymi/neural-cost/issues/142)
-  (jax-mps) and [#143](https://github.com/davidgraymi/neural-cost/issues/143)
+  jax-mps cases now run from the smallest estimated footprint to the largest
+  ([#142](https://github.com/davidgraymi/neural-cost/issues/142)); this run
+  predates that. Remaining gap: [#143](https://github.com/davidgraymi/neural-cost/issues/143)
   (TensorFlow and eager JAX on the CPU).
 * The speculative-decoding kernels were sized so speculation never wins
   (0.49–0.77× at gamma 4, acceptance 0.7): [#124](https://github.com/davidgraymi/neural-cost/issues/124).

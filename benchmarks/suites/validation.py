@@ -10,11 +10,15 @@ Variants are fixed by the workloads: PyTorch runs ``eager``, JAX (``jax.jit``)
 and TensorFlow (``tf.function`` graphs) run ``compiled``.  TensorFlow has no
 calibration microbenchmarks, so its section has no zero-shot or replay
 predictions.
+
+Every case is timed before the calibration and kernel tracing run, and on
+jax-mps from the smallest estimated footprint to the largest, because its
+peak-memory counter is a process-wide high-water mark (issue #142).
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from benchmarks.harness import (
@@ -26,7 +30,7 @@ from benchmarks.harness import (
     error_result,
     measure,
 )
-from benchmarks.suites import Context
+from benchmarks.suites import Context, by_expected_memory, note_missing_peak
 
 SUITE = "validation"
 VARIANT = {"torch": "eager", "jax": "compiled", "tensorflow": "compiled"}
@@ -49,26 +53,67 @@ def plan(ctx: Context) -> list[Case]:
     ]
 
 
-def _setup(ctx: Context) -> tuple[Any, Any, list]:
-    """(adapter, calibration or None, workloads) for this framework and device."""
+def _setup(ctx: Context) -> tuple[Any, Callable[[], Any], list]:
+    """(adapter, calibrate, workloads) for this framework and device.
+
+    ``calibrate()`` returns the calibration, or None where the framework has
+    none.  It runs after every case is timed: its microbenchmarks would
+    otherwise set a high-water mark no case can raise on a device whose peak
+    counter cannot be reset (jax-mps).
+    """
     from benchmarks import validate
     from neural_cost.adapters import JaxAdapter, TensorFlowAdapter, TorchAdapter
 
     quick = ctx.config.quick
     if ctx.framework == "torch":
-        adapter = TorchAdapter()
+        torch_adapter = TorchAdapter()
         device = str(ctx.torch_device)
-        return adapter, adapter.calibrate(device), validate.torch_workloads(device, quick)
+        return (
+            torch_adapter,
+            lambda: torch_adapter.calibrate(device),
+            validate.torch_workloads(device, quick),
+        )
     if ctx.framework == "jax":
-        adapter = JaxAdapter(trace_device_time=ctx.platform != "mps")
-        device = ctx.jax_device
-        return adapter, adapter.calibrate(device=device), validate.jax_workloads(quick, device)
-    adapter = TensorFlowAdapter()
-    return adapter, None, validate.tf_workloads(quick, ctx.tf_device)
+        jax_adapter = JaxAdapter(trace_device_time=ctx.platform != "mps")
+        jax_device = ctx.jax_device
+        return (
+            jax_adapter,
+            lambda: jax_adapter.calibrate(device=jax_device),
+            validate.jax_workloads(quick, jax_device),
+        )
+    return TensorFlowAdapter(), lambda: None, validate.tf_workloads(quick, ctx.tf_device)
 
 
 def _ms(seconds: float | None) -> float | None:
     return None if seconds is None else seconds * 1e3
+
+
+def _planned(ctx: Context, adapter: Any, cases: list[Case], by_name: dict) -> list[tuple]:
+    """(case, workload, operations or the error tracing them) in the order to time them.
+
+    Where the peak counter is process-wide (jax-mps), from the smallest
+    estimated footprint to the largest, so each case raises it (issue #142).
+    """
+    from neural_cost import estimate_memory
+
+    planned: list[tuple] = []
+    for case in cases:
+        workload = by_name[f"{case.workload} b={case.batch}"]
+        try:
+            operations: Any = adapter.operations(workload.model, workload.inputs)
+        except Exception as exc:  # noqa: BLE001 - reported when the case runs
+            operations = exc
+        planned.append((case, workload, operations))
+    if not ctx.peak_is_process_wide:
+        return planned
+
+    def footprint(item: tuple) -> int | None:
+        operations = item[2]
+        if isinstance(operations, Exception):
+            return None
+        return estimate_memory(operations).inference_minimum_bytes
+
+    return by_expected_memory(planned, footprint)
 
 
 def run(ctx: Context, cases: list[Case]) -> Iterator[Result | Summary]:
@@ -76,29 +121,39 @@ def run(ctx: Context, cases: list[Case]) -> Iterator[Result | Summary]:
     from neural_cost.validation import validate_predictor
 
     config = ctx.config
-    adapter, calibration, workloads = _setup(ctx)
+    adapter, calibrate, workloads = _setup(ctx)
     by_name = {w.name: w for w in workloads}
-    measured: list[tuple[Result, Any]] = []
+    timed: list[tuple[Case, Result, Any, Any]] = []
     failed: list[Result] = []
-    for case in cases:
-        workload = by_name[f"{case.workload} b={case.batch}"]
+    for case, workload, operations in _planned(ctx, adapter, cases, by_name):
         try:
-            operations = adapter.operations(workload.model, workload.inputs)
-            runner = workload.runner or workload.model
+            if isinstance(operations, Exception):
+                raise operations
             result = measure(
                 case,
                 config,
                 ctx.hardware,
                 adapter,
-                runner,
+                workload.runner or workload.model,
                 workload.inputs,
                 cost=estimate_operations(operations),
                 operations=operations,
                 extra={"family": workload.metadata.get("family")},
             )
-            if ctx.hardware is None:
-                failed.append(result)  # timed, but there is no spec to validate against
-                continue
+        except Exception as exc:  # noqa: BLE001
+            failed.append(error_result(case, config, exc))
+            continue
+        note_missing_peak(ctx, result)
+        if ctx.hardware is None:
+            failed.append(result)  # timed, but there is no spec to validate against
+            continue
+        timed.append((case, result, workload, operations))
+
+    calibration = calibrate() if timed else None
+    measured: list[tuple[Result, Any]] = []
+    for case, result, workload, operations in timed:
+        runner = workload.runner or workload.model
+        try:
             kernels, extra_kernels = workload.kernels, None
             if kernels is None and hasattr(adapter, "trace_kernels"):
                 traced = adapter.trace_kernels(runner, workload.inputs)
