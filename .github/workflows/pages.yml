@@ -68,9 +68,9 @@ jobs:
           npm ci
           npm run build
       - uses: astral-sh/setup-uv@v10.4.0
-      # Zensical is pinned here, in zensical.toml's header and in the Makefile.
+      # Zensical and mkdocstrings-python are pinned here and in the Makefile; keep them in step.
       - name: Build the docs
-        run: uvx --from zensical==0.1.5 zensical build --clean --strict
+        run: uvx --from zensical==0.1.5 --with mkdocstrings-python==2.0.11 zensical build --clean --strict
       - name: Put the docs under /docs/
         run: |
           test ! -e website/dist/docs || { echo "::error::the landing page already has a docs/ path"; exit 1; }

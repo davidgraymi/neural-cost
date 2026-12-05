@@ -3,7 +3,7 @@
 A roofline efficiency only describes the operations an adapter understood.
 If a search loop spends most of its time in primitives the adapter skipped,
 a "69% efficient" headline is misleading.  Adapters record a
-:class:`Coverage` after :meth:`~neural_cost.adapters.base.FrameworkAdapter.operations`
+``Coverage`` after ``neural_cost.adapters.base.FrameworkAdapter.operations``
 so reports can say how much of the workload the roofline covers.
 """
 

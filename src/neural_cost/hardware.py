@@ -1,3 +1,5 @@
+"""Hardware descriptions: peak compute, memory bandwidth and caches."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -79,9 +81,15 @@ class HardwareSpec:
     precision-specific compute peak (for example, FP16 tensor-core peak) when
     analyzing a workload at that precision.
 
-    ``device_type`` (``"cpu"``, ``"gpu"`` or ``"tpu"``) records which kind of
-    device the limits describe.  When set, :func:`neural_cost.analyze_gap`
-    warns if a measurement was taken on a different kind of device.
+    Attributes:
+        name: The device name shown in reports.
+        peak_flops: Peak compute in FLOP/s.
+        memory_bandwidth: Peak memory bandwidth in bytes/s.
+        memory_capacity: Device memory in bytes, if known.
+        caches: Cache levels, used to tell when a working set stays resident.
+        device_type: ``"cpu"``, ``"gpu"`` or ``"tpu"``. When set,
+            ``neural_cost.analyze_gap`` warns if a measurement was taken on
+            a different kind of device.
     """
 
     name: str

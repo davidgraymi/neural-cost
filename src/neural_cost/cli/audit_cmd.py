@@ -25,6 +25,8 @@ from neural_cost.cli.helpers import (
 
 @dataclass
 class AuditCheck:
+    """The outcome of one budget check."""
+
     name: str
     target_threshold: str
     actual_value: str
@@ -33,6 +35,7 @@ class AuditCheck:
 
 
 def register_audit_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``audit`` command to the ``neural-cost`` parser."""
     parser = subparsers.add_parser(
         "audit",
         help="Audit architecture performance against strict budget constraints for CI/CD.",
@@ -170,6 +173,7 @@ def _add_audit_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run_audit(args: argparse.Namespace) -> int:
+    """Run ``neural-cost audit`` and return its exit status."""
     target_model = getattr(args, "model_flag", None) or args.model
     hf_cfg = None
     if target_model:

@@ -73,6 +73,15 @@ namespace, and checks that every `neural-cost` command parses. Write examples a 
 can paste and run. If one can't run in CI (it needs a GPU or the network, or it's a
 fragment), put `<!-- test: skip (reason) -->` on the line above it.
 
+The [Python API reference](../reference/api/index.md) is rendered from the docstrings,
+which use Google style (`Args:`, `Returns:`, `Raises:`, `Attributes:`); ruff enforces
+it. When you add a public name, place it on a page in `PAGES` in
+`scripts/api_reference.py` and regenerate the pages:
+
+```bash
+python scripts/api_reference.py
+```
+
 The [CLI reference](../reference/cli.md) is generated from the command-line parser.
 After changing a command or option, regenerate it:
 

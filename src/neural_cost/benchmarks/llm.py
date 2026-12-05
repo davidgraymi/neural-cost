@@ -96,6 +96,7 @@ def benchmark_prefill(
     repeats: int = 10,
     hardware: HardwareSpec | None = None,
 ) -> PrefillMetrics:
+    """Time a transformer prefill in PyTorch and score it against the roofline."""
     import torch
 
     head_dim = embed_dim // num_heads
@@ -152,6 +153,7 @@ def benchmark_decode(
     repeats: int = 5,
     hardware: HardwareSpec | None = None,
 ) -> DecodeMetrics:
+    """Time KV-cache decode steps in PyTorch and score them against the roofline."""
     import torch
 
     head_dim = embed_dim // num_heads
@@ -215,6 +217,7 @@ def benchmark_moe_decode(
     repeats: int = 10,
     hardware: HardwareSpec | None = None,
 ) -> MoEDecodeMetrics:
+    """Time a Mixture-of-Experts decode step in PyTorch and score it against the roofline."""
     import torch
 
     from neural_cost.estimate import estimate_moe
@@ -284,6 +287,7 @@ def benchmark_speculative_decoding(
     warmup: int = 3,
     repeats: int = 10,
 ) -> SpeculativeDecodeMetrics:
+    """Time draft and target steps in PyTorch and compare speculative with plain decoding."""
     import torch
 
     from neural_cost.estimate.decoding import (
@@ -363,6 +367,7 @@ def benchmark_paged_attention(
     repeats: int = 10,
     hardware: HardwareSpec | None = None,
 ) -> PagedAttentionMetrics:
+    """Time paged-attention decode in PyTorch and score it against the roofline."""
     import torch
 
     from neural_cost.estimate import estimate_paged_attention

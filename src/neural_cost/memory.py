@@ -13,7 +13,7 @@ class MemoryEstimate:
     Activation liveness is framework and graph dependent.  The minimum peak is
     the largest single output tensor, while the conservative peak assumes all
     forward outputs remain live.  Real allocator telemetry belongs in
-    :class:`neural_cost.Measurement` and should be compared against these
+    ``neural_cost.Measurement`` and should be compared against these
     explicitly idealized bounds.
     """
 

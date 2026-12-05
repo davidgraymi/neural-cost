@@ -10,5 +10,14 @@ from .estimate import CostEstimate, estimate_operations
 def estimate_model(
     model: Any, example_inputs: Sequence[Any], adapter: FrameworkAdapter
 ) -> CostEstimate:
-    """Estimate a model using a supplied framework adapter."""
+    """Estimate a model using a supplied framework adapter.
+
+    Args:
+        model: The model or function to trace.
+        example_inputs: Inputs with the concrete shapes to estimate for.
+        adapter: The framework adapter, such as ``TorchAdapter()``.
+
+    Returns:
+        The total FLOPs and minimum tensor traffic of the traced operations.
+    """
     return estimate_operations(adapter.operations(model, example_inputs))

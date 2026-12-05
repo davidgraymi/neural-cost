@@ -77,12 +77,19 @@ class KernelRecord:
 
 
 class TorchAdapter(FrameworkAdapter):
-    """Capture Linear and Conv2d module calls through forward hooks.
+    """Capture PyTorch module calls through forward hooks.
 
-    :meth:`benchmark` always times a loop with no profiler attached.  With
+    Captures ``Linear``, 1-D to 3-D (transposed) convolution and pooling,
+    ``Embedding``, ``RNN``, ``GRU``, ``LSTM``, ``MultiheadAttention``,
+    ``LayerNorm`` and ``BatchNorm`` modules.
+
+    ``benchmark`` always times a loop with no profiler attached.  With
     ``use_profiler=True`` (the default) it then runs a separate profiled pass
     for trace statistics and CPU peak memory; ``use_profiler=False`` skips
     that pass and halves the benchmark's run time.
+
+    Args:
+        use_profiler: Run the extra profiled pass in ``benchmark``.
     """
 
     name = "pytorch"
@@ -92,6 +99,7 @@ class TorchAdapter(FrameworkAdapter):
         self.coverage: Coverage | None = None
 
     def operations(self, model: Any, example_inputs: Sequence[Any]) -> Sequence[Operation]:
+        """Trace ``model`` on ``example_inputs`` and return its portable operations."""
         try:
             import torch
         except ImportError as error:  # pragma: no cover - depends on optional package
@@ -519,7 +527,7 @@ class TorchAdapter(FrameworkAdapter):
 
         Returns per-operation seconds (multiplied by ``repeat``) or ``None``
         where an operation kind cannot be synthesized.  Pass the result to
-        :func:`neural_cost.attribute_gap` as ``isolated_seconds`` to split
+        ``neural_cost.attribute_gap`` as ``isolated_seconds`` to split
         kernel inefficiency from composition effects.
         """
         from ._torch_replay import replay_operations
@@ -529,7 +537,7 @@ class TorchAdapter(FrameworkAdapter):
     def calibrate(self, device: Any = None, *, dtype: Any = None, quick: bool = False):
         """Measure size-dependent FLOP/s, bandwidth, dispatch and sync cost on ``device``.
 
-        Returns a :class:`neural_cost.attribution.HardwareCalibration` with
+        Returns a ``neural_cost.attribution.HardwareCalibration`` with
         ``flops_curve`` (square matmuls, 32² … 4096²) and ``bandwidth_curve``
         (copies, 64 KiB … 256 MiB) so cache-resident and small kernels are
         modeled at the rate they actually achieve.  Per-kernel dispatch is
@@ -627,7 +635,7 @@ class TorchAdapter(FrameworkAdapter):
         a second, separate profiled pass of ``repeats`` iterations fills in
         ``trace_event_count``, ``trace_device_time_seconds`` and, on CPU, the
         peak memory.  ``min_sample_seconds`` batches short calls into longer
-        samples (see :func:`neural_cost.profiler.timed_samples`).
+        samples (see ``neural_cost.profiler.timed_samples``).
         """
         from dataclasses import replace
 
@@ -724,7 +732,7 @@ class TorchAdapter(FrameworkAdapter):
     ) -> Measurement:
         """Profile ``repeats`` iterations with ``torch.profiler``.
 
-        The returned samples include profiler overhead; :meth:`benchmark`
+        The returned samples include profiler overhead; ``benchmark``
         times a separate, unprofiled loop.  Device time is the self time of
         each op, so nested ops are counted once.  CPU peak memory is the
         high-water mark of the profiler's allocation timeline on top of the

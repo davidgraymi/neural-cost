@@ -36,6 +36,7 @@ from neural_cost.quantization import (
 
 
 def register_llm_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add the ``llm`` command to the ``neural-cost`` parser."""
     llm_parser = subparsers.add_parser(
         "llm",
         help="Modern LLM serving primitives (MoE, Speculative Decoding, PagedAttention, Continuous Batching, SSM).",
@@ -351,6 +352,7 @@ def register_llm_parser(subparsers: argparse._SubParsersAction[argparse.Argument
 
 
 def run_moe(args: argparse.Namespace) -> int:
+    """Run ``neural-cost llm moe`` and return its exit status."""
     hw, _ = resolve_hardware(peak_flops=args.peak_flops, memory_bandwidth=args.memory_bandwidth)
     est = estimate_moe(
         batch_size=args.batch_size,
@@ -384,6 +386,7 @@ def run_moe(args: argparse.Namespace) -> int:
 
 
 def run_speculative(args: argparse.Namespace) -> int:
+    """Run ``neural-cost llm speculative`` and return its exit status."""
     hw, _ = resolve_hardware(peak_flops=args.peak_flops, memory_bandwidth=args.memory_bandwidth)
     draft_c = CostEstimate(
         flops=args.draft_flops, read_bytes=args.draft_bytes, write_bytes=2048, operations=1
@@ -429,6 +432,7 @@ def run_speculative(args: argparse.Namespace) -> int:
 
 
 def run_paged(args: argparse.Namespace) -> int:
+    """Run ``neural-cost llm paged`` and return its exit status."""
     max_len = args.max_model_len or args.context_len
     paged = estimate_paged_attention(
         batch_size=args.batch_size,
@@ -469,6 +473,7 @@ def run_paged(args: argparse.Namespace) -> int:
 
 
 def run_continuous(args: argparse.Namespace) -> int:
+    """Run ``neural-cost llm continuous`` and return its exit status."""
     hw, _ = resolve_hardware(peak_flops=args.peak_flops, memory_bandwidth=args.memory_bandwidth)
     dec_lens = [args.decode_context_len] * args.decode_streams
     prefill_chunks = [args.prefill_tokens] if args.prefill_tokens > 0 else []
@@ -503,6 +508,7 @@ def run_continuous(args: argparse.Namespace) -> int:
 
 
 def run_ssm(args: argparse.Namespace) -> int:
+    """Run ``neural-cost llm ssm`` and return its exit status."""
     hw, _ = resolve_hardware(peak_flops=args.peak_flops, memory_bandwidth=args.memory_bandwidth)
     dtype_bytes = parse_dtype_bytes(args.dtype)
     est = estimate_ssm(
@@ -543,6 +549,7 @@ def run_ssm(args: argparse.Namespace) -> int:
 
 
 def run_quant(args: argparse.Namespace) -> int:
+    """Run ``neural-cost llm quant`` and return its exit status."""
     hw, _ = resolve_hardware(peak_flops=args.peak_flops, memory_bandwidth=args.memory_bandwidth)
     est = estimate_quantized_linear(
         batch_size=args.batch_size,
@@ -586,6 +593,7 @@ def run_quant(args: argparse.Namespace) -> int:
 
 
 def run_launch_floor(args: argparse.Namespace) -> int:
+    """Run ``neural-cost llm launch-floor`` and return its exit status."""
     launch_overhead_s = args.launch_overhead_us * 1e-6
     arith_floor_s = args.arithmetic_floor_ms * 1e-3
     measured_s = args.measured_latency_ms * 1e-3 if args.measured_latency_ms is not None else None
@@ -622,6 +630,7 @@ def run_launch_floor(args: argparse.Namespace) -> int:
 
 
 def run_checkpointing(args: argparse.Namespace) -> int:
+    """Run ``neural-cost llm checkpointing`` and return its exit status."""
     hw, _ = resolve_hardware(peak_flops=args.peak_flops, memory_bandwidth=args.memory_bandwidth)
     if args.vram_gb is not None:
         hw = HardwareSpec(

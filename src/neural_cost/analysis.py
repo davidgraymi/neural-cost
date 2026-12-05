@@ -1,3 +1,5 @@
+"""Roofline gap analysis: compare a cost estimate with a measurement on given hardware."""
+
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
@@ -286,7 +288,7 @@ def device_mismatch(measurement: Measurement, hardware: HardwareSpec) -> str | N
 
     Both sides must declare a device: ``Measurement.device`` (set by adapter
     benchmarks) and ``HardwareSpec.device_type`` (set by
-    :func:`neural_cost.detect_hardware`).  Otherwise ``None`` is returned.
+    ``neural_cost.detect_hardware``).  Otherwise ``None`` is returned.
     """
     device = getattr(measurement, "device", None)
     measured = normalize_device_type(device)
@@ -317,9 +319,23 @@ def analyze_gap(
     behavior.  The compulsory-traffic model makes the achieved bandwidth an
     effective value, especially where intermediates are materialized.
 
-    Pass the adapter's ``coverage`` (set by ``adapter.operations(...)``) so
-    the report states how much of the traced function the bound describes;
-    below ``coverage_threshold`` a warning is added.
+    Args:
+        estimate: The workload's FLOPs and tensor traffic, from
+            ``estimate_operations`` or ``estimate_model``.
+        measurement: The measured runtime, from an adapter's ``benchmark`` or
+            ``benchmark``.
+        hardware: Peak FLOP/s and memory bandwidth to score against, from
+            ``detect_hardware`` or built by hand.
+        operations: The operations behind ``estimate``. When given, the report
+            includes a per-operation breakdown.
+        coverage: The adapter's ``coverage`` (set by ``adapter.operations(...)``),
+            so the report states how much of the traced function the bound
+            describes.
+        coverage_threshold: Coverage below this fraction adds a warning.
+
+    Returns:
+        The bound, the observed time, the roofline efficiency, the bottleneck
+        and findings. ``render()`` formats it as a report.
     """
     compute = estimate.flops / hardware.peak_flops
     bandwidth = estimate.total_bytes / hardware.memory_bandwidth
@@ -474,7 +490,17 @@ def analyze_memory_gap(estimate: MemoryEstimate, measurement: Measurement) -> Me
 def analyze_model_gap(
     profile: ModelProfile, measurement: Measurement, hardware: HardwareSpec
 ) -> ModelGapAnalysis:
-    """Analyze compute roofline efficiency and memory allocation in one call."""
+    """Analyze compute roofline efficiency and memory allocation in one call.
+
+    Args:
+        profile: A static profile from ``profile_model``.
+        measurement: The measured runtime and allocator statistics.
+        hardware: Peak FLOP/s and memory bandwidth to score against.
+
+    Returns:
+        The roofline gap analysis (``performance``) and measured against
+        estimated memory (``memory``).
+    """
     cost_to_analyze = profile.fused_cost if profile.fused_cost is not None else profile.cost
     return ModelGapAnalysis(
         analyze_gap(

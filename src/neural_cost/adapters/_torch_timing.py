@@ -36,7 +36,7 @@ def _synchronizer(torch: Any, device: Any) -> Any:
 class _MpsTimer:
     """GPU time of each sample from a pair of ``torch.mps.Event`` markers.
 
-    Used as :func:`neural_cost.profiler.timed_samples` hooks: the events
+    Used as ``neural_cost.profiler.timed_samples`` hooks: the events
     bracket the calls of one sample, and ``done`` reads the elapsed GPU time
     once the sample's work has finished.  ``done`` runs after the clock stops,
     so it also samples ``torch.mps.driver_allocated_memory()``: the largest

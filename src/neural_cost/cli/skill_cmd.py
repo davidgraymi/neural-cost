@@ -10,6 +10,7 @@ from neural_cost.skill import install_skill, skill_body, skill_text
 def register_skill_parser(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
+    """Add the ``skill`` command to the ``neural-cost`` parser."""
     parser = subparsers.add_parser(
         "skill",
         help="Print or install the neural-cost agent skill (SKILL.md).",
@@ -33,6 +34,7 @@ def register_skill_parser(
 
 
 def run_skill(args: argparse.Namespace) -> int:
+    """Run ``neural-cost skill`` and return its exit status."""
     if args.install:
         print(f"Installed {install_skill(args.install)}")
     elif args.agents_md:

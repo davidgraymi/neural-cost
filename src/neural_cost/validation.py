@@ -3,23 +3,23 @@
 Two different claims need two different checks:
 
 1. **The roofline is a lower bound.**  A bound is falsified by any
-   measurement that runs *faster* than it.  :func:`validate_lower_bound`
+   measurement that runs *faster* than it.  ``validate_lower_bound``
    counts violations and reports tightness (bound / measured), plus the rank
    correlation between bound and measurement — whether the bound orders
    workloads correctly even when it is loose.
 
-2. **A calibrated model predicts runtime.**  :func:`fit_cost_model` fits
+2. **A calibrated model predicts runtime.**  ``fit_cost_model`` fits
 
        T ≈ c₀ + α·kernels + FLOPs / P_eff + bytes / BW_eff
 
    by non-negative least squares (every coefficient is a physical rate or
-   overhead, so none may be negative).  :func:`validate_predictor` scores it
+   overhead, so none may be negative).  ``validate_predictor`` scores it
    with leave-one-out cross-validation: each workload is predicted by a model
    fit on all *other* workloads, so the reported error is generalization
    error, not goodness of fit.
 
-:func:`run_validation_suite` runs both against real models through any
-adapter, and :class:`ValidationReport` renders Markdown / JSON for
+``run_validation_suite`` runs both against real models through any
+adapter, and ``ValidationReport`` renders Markdown / JSON for
 publication.
 """
 
@@ -302,7 +302,7 @@ class CostModel:
         return self.predict(case.flops, case.bytes, case.kernels)
 
     def to_calibration(self, hardware: HardwareSpec) -> HardwareCalibration:
-        """Express the fit as a calibration usable by :func:`attribute_gap`.
+        """Express the fit as a calibration usable by ``attribute_gap``.
 
         Rates the fit could not identify (coefficient 0) fall back to peak.
         """
@@ -322,7 +322,7 @@ class CostModel:
 
 
 def fit_cost_model(cases: Sequence[ValidationCase], *, relative: bool = True) -> CostModel:
-    """Fit :class:`CostModel` coefficients by non-negative least squares.
+    """Fit ``CostModel`` coefficients by non-negative least squares.
 
     ``relative=True`` (default) minimizes *relative* error by dividing each
     row by its measured time, so microsecond and second-scale workloads are
@@ -345,6 +345,8 @@ def fit_cost_model(cases: Sequence[ValidationCase], *, relative: bool = True) ->
 
 @dataclass(frozen=True, slots=True)
 class CaseResult:
+    """Measured and predicted runtime for one validation workload."""
+
     name: str
     measured_seconds: float
     lower_bound_seconds: float

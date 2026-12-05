@@ -1,11 +1,11 @@
 # Documentation site, built with Zensical (https://zensical.org/).
 #
-#   uvx --from zensical==0.1.5 zensical serve   # live preview; prints its URL
-#   uvx --from zensical==0.1.5 zensical build   # writes site/
+#   make docs-serve   # live preview; prints its URL
+#   make docs         # strict build into site/
 #
 # Zensical runs in its own environment, not from uv.lock: adding it to the project
-# re-forks the lockfile's resolution. It is pre-1.0, so the version is pinned here,
-# in .github/workflows/pages.yml and in the Makefile; change all three together.
+# re-forks the lockfile's resolution. It is pre-1.0, so it and mkdocstrings-python are
+# pinned in the Makefile and .github/workflows/pages.yml; change both together.
 #
 # Pages live in docs/ and follow Diátaxis (https://diataxis.fr/): tutorials teach,
 # how-to guides solve one task, reference describes, explanation discusses. The
@@ -51,6 +51,18 @@ nav = [
     "reference/operations.md",
     "reference/adapters.md",
     "reference/benchmark-suites.md",
+    { "Python API" = [
+      "reference/api/index.md",
+      "reference/api/estimate-and-analyze.md",
+      "reference/api/adapters.md",
+      "reference/api/measure.md",
+      "reference/api/hardware.md",
+      "reference/api/attribution-and-validation.md",
+      "reference/api/memory.md",
+      "reference/api/llm-serving.md",
+      "reference/api/distributed.md",
+      "reference/api/huggingface-and-plots.md",
+    ] },
   ] },
   { "Explanation" = [
     "explanation/concepts.md",
@@ -128,6 +140,29 @@ link = "https://pypi.org/project/neural-cost/"
 "pipelines.md" = "how-to/pipelines.md"
 "portable-operations.md" = "how-to/portable-operations.md"
 "validation.md" = "explanation/validation.md"
+
+# API reference: rendered from the docstrings in src/ (Google style, enforced by ruff).
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "google"
+docstring_section_style = "table"
+show_root_heading = true
+show_root_full_path = false
+show_symbol_type_heading = true
+show_symbol_type_toc = true
+show_signature_annotations = true
+separate_signature = true
+signature_crossrefs = true
+merge_init_into_class = true
+members_order = "source"
+show_source = false
+show_bases = false
+heading_level = 2
+filters = ["!^_"]
+# A Returns section is one description, not one item per line.
+docstring_options = { returns_multiple_items = false }
 
 [project.markdown_extensions]
 abbr = {}

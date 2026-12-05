@@ -1,7 +1,7 @@
 """Profile a workload made of several functions called different numbers of times.
 
 Real workloads are pipelines: one self-play search is tree bookkeeping plus
-``N`` environment steps plus ``N`` network forwards.  :class:`Pipeline`
+``N`` environment steps plus ``N`` network forwards.  ``Pipeline``
 benchmarks each stage, multiplies by its call count, and compares the sum with
 an end-to-end measurement.  The difference is reported as the unexplained
 remainder (Python dispatch, loop overhead, host/device transfers).
@@ -37,7 +37,7 @@ class Stage:
     ``calls`` may be fractional (e.g. a stage that runs every other step).
     ``operations`` optionally supplies the stage's operations for a per-stage
     roofline report; otherwise they are traced with the adapter passed to
-    :meth:`Pipeline.run` when ``hardware`` is given.
+    ``Pipeline.run`` when ``hardware`` is given.
     """
 
     function: Callable[..., Any]
@@ -181,7 +181,7 @@ class PipelineReport:
 class Pipeline:
     """A named set of stages with call counts and an optional end-to-end function.
 
-    Stages may be :class:`Stage` objects, bare callables, or ``(fn, args)`` /
+    Stages may be ``Stage`` objects, bare callables, or ``(fn, args)`` /
     ``(fn, args, calls)`` tuples.  ``total`` is the end-to-end function (in
     the same forms) whose measurement the stage sum is compared with.
     """
@@ -200,12 +200,12 @@ class Pipeline:
         warmup: int = 3,
         repeats: int = 10,
     ) -> PipelineReport:
-        """Benchmark every stage (and the total) and build a :class:`PipelineReport`.
+        """Benchmark every stage (and the total) and build a ``PipelineReport``.
 
         ``adapter`` provides ``benchmark`` (e.g. ``JaxAdapter`` waits for async
-        device work); without one, :func:`neural_cost.benchmark` is used.  With
+        device work); without one, ``neural_cost.benchmark`` is used.  With
         ``hardware``, stages that have ``operations`` (or that the adapter can
-        trace) also get a roofline :class:`GapAnalysis`.
+        trace) also get a roofline ``GapAnalysis``.
         """
         measure = adapter.benchmark if adapter is not None else benchmark
         measured: list[tuple[str, Stage, Measurement]] = []

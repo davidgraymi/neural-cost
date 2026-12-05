@@ -21,6 +21,7 @@ class TorchFxAdapter(TorchAdapter):
     name = "pytorch-fx"
 
     def operations(self, model: Any, example_inputs: Sequence[Any]) -> Sequence[Operation]:
+        """Trace ``model`` on ``example_inputs`` and return its portable operations."""
         try:
             import torch
             import torch.fx

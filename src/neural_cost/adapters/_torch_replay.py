@@ -1,6 +1,6 @@
 """Isolated replay of portable operations as PyTorch kernels.
 
-Replaying each captured :class:`~neural_cost.operations.Operation` alone, with
+Replaying each captured ``neural_cost.operations.Operation`` alone, with
 synthetic tensors of the recorded shapes, measures what the kernel library
 actually achieves for that exact shape.  Comparing the isolated times with the
 roofline separates *kernel inefficiency* (the library is slow for this shape)

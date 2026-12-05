@@ -25,6 +25,7 @@ from neural_cost.cli.helpers import (
 def register_profile_parser(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
+    """Add the ``profile`` command to the ``neural-cost`` parser."""
     parser = subparsers.add_parser(
         "profile",
         help="Profile theoretical compute, memory footprint, and roofline bounds for an architecture.",
@@ -241,6 +242,7 @@ def _add_profile_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run_profile(args: argparse.Namespace) -> int:
+    """Run ``neural-cost profile`` and return its exit status."""
     target_model = getattr(args, "model_flag", None) or args.model
     hf_cfg = None
     if target_model:

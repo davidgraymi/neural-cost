@@ -13,6 +13,7 @@ from neural_cost.pipeline import Pipeline
 def register_pipeline_parser(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
+    """Add the ``pipeline`` command to the ``neural-cost`` parser."""
     parser = subparsers.add_parser(
         "pipeline",
         help="Profile a multi-stage pipeline and attribute wall time to each stage.",
@@ -40,6 +41,7 @@ def register_pipeline_parser(
 
 
 def run_pipeline(args: argparse.Namespace) -> int:
+    """Run ``neural-cost pipeline`` and return its exit status."""
     pipeline = load_target(args.target)
     if not isinstance(pipeline, Pipeline) and callable(pipeline):
         pipeline = pipeline()

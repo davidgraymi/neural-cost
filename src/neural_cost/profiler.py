@@ -10,7 +10,23 @@ from typing import Any
 
 @dataclass(frozen=True, slots=True)
 class Measurement:
-    """A measured execution result."""
+    """A measured execution result.
+
+    Attributes:
+        median_seconds: Median of the timed samples.
+        samples_seconds: Every timed sample, each already divided by
+            ``calls_per_sample``.
+        peak_memory_bytes: Peak allocator memory, where the backend reports it.
+        device: The device the benchmark ran on.
+        allocated_memory_bytes: Memory allocated after the run, where reported.
+        reserved_memory_bytes: Memory the allocator holds, where reported.
+        trace_event_count: Profiler events, when a profiler pass ran.
+        trace_device_time_seconds: Time a device had a kernel running, from a
+            profiler pass. ``None`` on CPUs.
+        calls_per_sample: Calls timed together in each sample.
+        sync_overhead_seconds: Extra time a call takes when timed alone: one
+            synchronized call minus the per-call time of back-to-back calls.
+    """
 
     median_seconds: float
     samples_seconds: tuple[float, ...]
@@ -104,8 +120,19 @@ def benchmark(
     """Benchmark synchronous Python or CPU functions with warmup iterations.
 
     GPU frameworks should use their adapter's ``benchmark`` method so device
-    synchronization and memory telemetry are handled correctly.  See
-    :func:`timed_samples` for ``min_sample_seconds``.
+    synchronization and memory telemetry are handled correctly.
+
+    Args:
+        function: The function to time.
+        *args: Positional arguments passed to ``function`` on every call.
+        warmup: Untimed calls before timing starts.
+        repeats: Timed samples to take.
+        min_sample_seconds: If set, each sample times back-to-back calls until
+            it lasts at least this long (see ``timed_samples``).
+        **kwargs: Keyword arguments passed to ``function`` on every call.
+
+    Returns:
+        The timed samples and their median, spread and minimum.
     """
     samples, calls, overhead = timed_samples(
         lambda: function(*args, **kwargs),

@@ -11,7 +11,14 @@ from ..operations import Operation, int_attr, number_attr, numel
 
 @dataclass(frozen=True, slots=True)
 class CostEstimate:
-    """Theoretical work and minimum tensor traffic for a workload."""
+    """Theoretical work and minimum tensor traffic for a workload.
+
+    Attributes:
+        flops: Floating-point operations.
+        read_bytes: Minimum bytes read: every operation's inputs and parameters.
+        write_bytes: Bytes written to memory.
+        operations: The number of operations summed.
+    """
 
     flops: int
     read_bytes: int
@@ -168,7 +175,7 @@ def attention_flop_parts(operation: Operation) -> tuple[int, int, int]:
     """Split multi-head attention FLOPs into (projections, QKᵀ + AV, softmax).
 
     With ``L`` queries, ``S`` keys and ``P`` scored pairs per head
-    (``L × S`` unless masked, see :func:`attention_visible_pairs`):
+    (``L × S`` unless masked, see ``attention_visible_pairs``):
 
     Projections: Q and output over B·L tokens, K and V over B·S tokens,
     each 2 × D × proj_dim per token.
@@ -230,7 +237,7 @@ def estimate_operation(operation: Operation) -> CostEstimate:
 
     The estimate intentionally models useful work and compulsory traffic, not
     cache misses, workspace, fusion, or allocator effects.  Those differences
-    become visible in :func:`neural_cost.analyze_gap`.
+    become visible in ``neural_cost.analyze_gap``.
     """
     input_bytes = sum(numel(shape) for shape in operation.inputs) * operation.dtype_bytes
     parameter_bytes = int_attr(operation, "parameter_bytes", 0)
@@ -482,7 +489,15 @@ def _indexed_traffic(operation: Operation) -> tuple[int, int, int]:
 
 
 def estimate_operations(operations: Iterable[Operation]) -> CostEstimate:
-    """Aggregate theoretical cost for an iterable of operations."""
+    """Aggregate theoretical cost for an iterable of operations.
+
+    Args:
+        operations: Portable operations, from an adapter or built by hand.
+
+    Returns:
+        The total FLOPs and minimum tensor reads and writes, which depend
+        only on the shapes.
+    """
     total = CostEstimate(0, 0, 0, 0)
     for operation in operations:
         total += estimate_operation(operation)
