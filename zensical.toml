@@ -1,0 +1,131 @@
+# Documentation site, built with Zensical (https://zensical.org/).
+#
+#   uvx --from zensical==0.1.5 zensical serve   # live preview; prints its URL
+#   uvx --from zensical==0.1.5 zensical build   # writes site/
+#
+# Zensical runs in its own environment, not from uv.lock: adding it to the project
+# re-forks the lockfile's resolution. It is pre-1.0, so the version is pinned here,
+# in .github/workflows/pages.yml and in the Makefile; change all three together.
+#
+# Pages live in docs/ and follow Diátaxis (https://diataxis.fr/): tutorials teach,
+# how-to guides solve one task, reference describes, explanation discusses. The
+# landing page is the Astro site in website/; pages.yml publishes both together,
+# with this site under /neural-cost/docs/.
+
+[project]
+site_name = "neural-cost"
+site_description = "Roofline gap analysis for neural networks: estimate FLOPs and tensor traffic, measure runtime, and explain the gap."
+site_url = "https://davidmgray.com/neural-cost/docs/"
+repo_url = "https://github.com/davidgraymi/neural-cost"
+repo_name = "davidgraymi/neural-cost"
+edit_uri = "edit/main/docs/"
+docs_dir = "docs"
+site_dir = "site"
+extra_css = ["assets/extra.css"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Tutorials" = [
+    "tutorials/getting-started.md",
+  ] },
+  { "How-to guides" = [
+    "how-to/hardware.md",
+    "how-to/huggingface.md",
+    "how-to/memory.md",
+    "how-to/attribution.md",
+    "how-to/cross-framework.md",
+    "how-to/pipelines.md",
+    "how-to/benchmarks.md",
+    "how-to/agent-skill.md",
+  ] },
+  { "Reference" = [
+    "reference/cli.md",
+    "reference/adapters.md",
+  ] },
+  { "Explanation" = [
+    "explanation/concepts.md",
+    "explanation/validation.md",
+    "explanation/llm-serving.md",
+    "explanation/distributed.md",
+  ] },
+  { "Contributing" = "contributing.md" },
+]
+
+[project.theme]
+language = "en"
+logo = "assets/logo.svg"
+favicon = "assets/logo.svg"
+features = [
+  "content.action.edit",
+  "content.code.copy",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[project.theme.font]
+text = "IBM Plex Sans"
+code = "JetBrains Mono"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to dark mode"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/davidgraymi/neural-cost"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/python"
+link = "https://pypi.org/project/neural-cost/"
+
+# Pages used to live at /neural-cost/docs/<page>/; keep those links working.
+[project.plugins.redirects.redirect_maps]
+"getting-started.md" = "tutorials/getting-started.md"
+"hardware.md" = "how-to/hardware.md"
+"huggingface.md" = "how-to/huggingface.md"
+"memory.md" = "how-to/memory.md"
+"attribution.md" = "how-to/attribution.md"
+"cross-framework.md" = "how-to/cross-framework.md"
+"pipelines.md" = "how-to/pipelines.md"
+"benchmarks.md" = "how-to/benchmarks.md"
+"agent-skill.md" = "how-to/agent-skill.md"
+"cli.md" = "reference/cli.md"
+"adapters.md" = "reference/adapters.md"
+"concepts.md" = "explanation/concepts.md"
+"validation.md" = "explanation/validation.md"
+"llm-serving.md" = "explanation/llm-serving.md"
+"distributed.md" = "explanation/distributed.md"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true

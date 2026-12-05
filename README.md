@@ -853,7 +853,7 @@ writes `results.json`, `results.csv` and `REPORT.md` to
 `benchmarks/results/<machine>/<UTC time>-<commit>/`, stamped with the
 neural-cost version, git commit, branch and dirty flag, every framework and
 plugin version, CUDA/cuDNN versions, OS, CPU, RAM, the command line and the
-start and end times. See [Benchmarks](docs/src/content/docs/benchmarks.md) for
+start and end times. See [Benchmarks](docs/how-to/benchmarks.md) for
 the details.
 
 No CUDA machine? [`benchmarks/cloud_gpu_benchmark.ipynb`](benchmarks/cloud_gpu_benchmark.ipynb)
@@ -1379,6 +1379,6 @@ the docs between releases, merge the fix and run the *Pages* workflow by hand fr
 | `docs:` | Patch, when it is the only change type | Yes, under Documentation |
 | `refactor:`, `style:`, `test:`, `build:`, `ci:`, `chore:` | None by themselves | No |
 
-Commits that only touch `.github/`, `benchmarks/`, `docs/`, `examples/` or `tests/` are left out
+Commits that only touch `.github/`, `benchmarks/`, `docs/`, `website/`, `zensical.toml`, `examples/` or `tests/` are left out
 of releases entirely, because they don't change the published package.
 

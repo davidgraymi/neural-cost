@@ -1,5 +1,8 @@
 name: Pages
 
+# Two sites deploy together: the Astro landing page (website/) at /neural-cost/ and
+# the Zensical docs (docs/, zensical.toml) at /neural-cost/docs/.
+#
 # The website documents the released package, so it deploys with each release:
 # publish.yml calls this workflow from the release tag once PyPI has the release.
 # Pull requests that touch docs/ only build it. To redeploy between releases (for
@@ -10,6 +13,8 @@ on:
   pull_request:
     paths:
       - "docs/**"
+      - "website/**"
+      - "zensical.toml"
       - ".github/workflows/pages.yml"
   workflow_call:
     inputs:
@@ -36,9 +41,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: docs
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,12 +61,23 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: docs/package-lock.json
-      - run: npm ci
-      - run: npm run build
+          cache-dependency-path: website/package-lock.json
+      - name: Build the landing page
+        working-directory: website
+        run: |
+          npm ci
+          npm run build
+      - uses: astral-sh/setup-uv@v10.4.0
+      # Zensical is pinned here, in zensical.toml's header and in the Makefile.
+      - name: Build the docs
+        run: uvx --from zensical==0.1.5 zensical build --clean --strict
+      - name: Put the docs under /docs/
+        run: |
+          test ! -e website/dist/docs || { echo "::error::the landing page already has a docs/ path"; exit 1; }
+          cp -R site website/dist/docs
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: docs/dist
+          path: website/dist
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

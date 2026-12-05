@@ -25,7 +25,8 @@ workload it covers.
 ## Working on this repository
 
 - Layout: library in `src/neural_cost/` (adapters in `adapters/`, CLI in `cli/`),
-  tests in `tests/`, examples in `examples/`.
+  tests in `tests/`, examples in `examples/`, documentation in `docs/` (built by
+  Zensical from `zensical.toml`), and the Astro landing page in `website/`.
 - The core package must keep **zero mandatory dependencies**. Import torch, jax,
   tensorflow and numpy lazily, and guard tests with `pytest.importorskip`.
 - Format and lint: `uv run --extra dev python scripts/format.py` (CI runs it with `--check`).
@@ -37,9 +38,14 @@ workload it covers.
   benchmark is a suite module in `benchmarks/suites/` that plans cases and times them
   with `harness.measure()`, so it gets the same timing, columns and metadata as the rest.
 - When you change a public API, update `README.md`, `skills/neural-cost/SKILL.md`
-  and the matching page in `docs/src/content/docs/` (the Astro website; see `docs/README.md`).
+  and the matching page in `docs/`.
   `tests/test_skill.py` executes the skill's Python examples and checks its CLI
   commands exist, so a stale skill fails CI.
+- Docs follow [Diátaxis](https://diataxis.fr/): put a page in `docs/tutorials/` (a
+  lesson for newcomers), `docs/how-to/` (steps for one task), `docs/reference/` (what
+  each option does) or `docs/explanation/` (why and how it works), add it to `nav` in
+  `zensical.toml`, and link pages by relative `.md` path. A moved page gets an entry in
+  `redirect_maps`. `make docs` builds with `--strict`, as CI does, so broken links fail.
 - Commit messages and PR titles follow Conventional Commits (`feat:`, `fix:`, `docs:`).
   PRs are squash-merged, so the PR title is what release-please reads to choose the
   next version and write `CHANGELOG.md`. Never bump the version in `pyproject.toml`,
