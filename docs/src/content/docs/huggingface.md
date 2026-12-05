@@ -1,8 +1,8 @@
 ---
-title: "Hugging Face & roofline plots"
+title: "Profile Hugging Face models"
 description: "Profile open-weight models from their config and export SVG roofline charts."
-section: "Models"
-order: 3
+section: "How-to guides"
+order: 10
 ---
 
 Profile any open-weight model directly by its Hugging Face repository ID (or local `config.json` path) with **zero external dependencies** and zero PyTorch/Transformers overhead:

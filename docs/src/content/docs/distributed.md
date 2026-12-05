@@ -1,8 +1,8 @@
 ---
-title: "Distributed training"
+title: "Model distributed training"
 description: "3D parallelism, interconnect rooflines and per-device memory sharding."
-section: "Models"
-order: 2
+section: "How-to guides"
+order: 9
 ---
 
 When scaling large models across multi-node clusters, training throughput is governed by the interaction between compute rooflines, network interconnect fabrics, and 3D parallelism strategy.

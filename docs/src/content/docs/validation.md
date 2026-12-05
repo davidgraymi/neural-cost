@@ -1,7 +1,7 @@
 ---
 title: "Validation"
 description: "Out-of-sample prediction error and lower-bound checks on real hardware."
-section: "Reference"
+section: "Explanation"
 order: 2
 ---
 
@@ -62,4 +62,4 @@ double-counted in linear/conv traffic, the FX adapter silently dropped
 RNN/LSTM/attention layers, and Keras parameter counts included BatchNorm
 moving statistics. Recurrent layers also used to be recorded as one big GEMM
 instead of T sequential ones. These caused the up-to-6× cross-framework FLOP
-discrepancies earlier versions of this README showed.
+discrepancies earlier releases showed.

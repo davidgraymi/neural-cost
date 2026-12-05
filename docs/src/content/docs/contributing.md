@@ -1,8 +1,8 @@
 ---
-title: "Contributing"
+title: "Contribute"
 description: "Development setup, formatting and the release-please release pipeline."
-section: "Reference"
-order: 5
+section: "How-to guides"
+order: 13
 ---
 
 For local development or running benchmarks directly from the source repository:
@@ -40,6 +40,10 @@ make coverage
 The formatter and linter cover `src`, `tests`, `scripts`, `benchmarks` and `examples`.
 mypy checks all of `src/neural_cost` with no per-module exemptions. Fix type errors rather
 than silencing them; a `# type: ignore[code]` needs a comment saying why.
+
+CI measures coverage on every pull request. On each push to `main` it also writes the
+figure to `coverage.json` on the `badges` branch, which the README badge reads. Don't
+edit that branch by hand.
 
 ## Versioning & Releases
 

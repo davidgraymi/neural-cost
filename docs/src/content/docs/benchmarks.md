@@ -1,8 +1,8 @@
 ---
-title: "Benchmarks"
+title: "Run the benchmarks"
 description: "One command runs every benchmark on any device and OS, with the same output and full provenance."
-section: "Reference"
-order: 3
+section: "How-to guides"
+order: 11
 ---
 
 ## Run every benchmark

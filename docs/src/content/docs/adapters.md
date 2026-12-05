@@ -1,8 +1,8 @@
 ---
 title: "Framework adapters"
 description: "PyTorch, JAX and TensorFlow adapters, coverage reporting and per-operation breakdowns."
-section: "Guides"
-order: 1
+section: "Reference"
+order: 3
 ---
 
 ```python

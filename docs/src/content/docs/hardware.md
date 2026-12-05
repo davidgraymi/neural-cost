@@ -1,8 +1,8 @@
 ---
-title: "Hardware detection"
+title: "Detect or measure hardware"
 description: "Detect or measure peak FLOP/s and memory bandwidth for the device a workload runs on."
-section: "Guides"
-order: 2
+section: "How-to guides"
+order: 3
 ---
 
 Auto-detection via `detect_hardware()` returns a `(HardwareSpec, DetectionResult)` tuple

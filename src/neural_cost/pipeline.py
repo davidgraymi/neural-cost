@@ -84,10 +84,12 @@ class StageResult:
 
     @property
     def per_call_seconds(self) -> float:
+        """Median seconds for one call of the stage."""
         return self.measurement.median_seconds
 
     @property
     def total_seconds(self) -> float:
+        """Median seconds per call times the number of calls."""
         return self.measurement.median_seconds * self.calls
 
 
@@ -100,6 +102,7 @@ class PipelineReport:
 
     @property
     def stage_sum_seconds(self) -> float:
+        """Sum of every stage's total time."""
         return sum(stage.total_seconds for stage in self.stages)
 
     @property
@@ -118,15 +121,18 @@ class PipelineReport:
 
     @property
     def unexplained_ratio(self) -> float | None:
+        """Share of the end-to-end time the stages do not account for, if measured."""
         if self.measured_total is None:
             return None
         total = self.measured_total.median_seconds
         return (total - self.stage_sum_seconds) / total
 
     def dominant(self) -> StageResult | None:
+        """Return the stage with the largest total time, or ``None``."""
         return max(self.stages, key=lambda stage: stage.total_seconds, default=None)
 
     def render(self) -> str:
+        """Return the pipeline profile as a table."""
         header = "Pipeline profile"
         if self.measured_total is not None:
             header += f" (measured total {self.measured_total.median_seconds * 1e3:.3f} ms"

@@ -103,6 +103,55 @@ jobs:
             uv run --extra dev coverage report --format=markdown --sort=-miss
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build the coverage badge
+        if: env.MEASURE_COVERAGE == 'true'
+        run: |
+          uv run --extra dev coverage json -o coverage.json
+          uv run --extra dev python scripts/coverage_badge.py coverage.json coverage-badge.json
+
+      - name: Upload the coverage badge
+        if: env.MEASURE_COVERAGE == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-badge
+          path: coverage-badge.json
+
+  coverage-badge:
+    # The README badge reads coverage.json from the `badges` branch, so it shows what
+    # main last measured. This is the only job here that can write to the repository.
+    name: Publish coverage badge
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage-badge
+          path: ${{ runner.temp }}/badge
+
+      - name: Push the badge if it changed
+        run: |
+          if git fetch --depth 1 origin badges; then
+            git checkout -B badges FETCH_HEAD
+          else
+            git checkout --orphan badges
+            git rm -rfq .
+          fi
+          cp "$RUNNER_TEMP/badge/coverage-badge.json" coverage.json
+          git add coverage.json
+          if git diff --cached --quiet; then
+            echo "Coverage is unchanged."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "chore: update coverage badge"
+          git push origin badges
+
   test-core:
     # The core package has zero mandatory dependencies; prove it by running the
     # suite and the CLI with no ML framework or NumPy installed.

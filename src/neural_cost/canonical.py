@@ -48,6 +48,7 @@ class FlopBreakdown:
 
     @property
     def total_flops(self) -> int:
+        """Dense plus auxiliary FLOPs."""
         return self.dense_flops + self.auxiliary_flops
 
 
@@ -119,13 +120,16 @@ class ConsistencyReport:
 
     @property
     def consistent(self) -> bool:
+        """Whether every framework is within tolerance."""
         return all(count.consistent for count in self.counts)
 
     @property
     def outliers(self) -> tuple[str, ...]:
+        """Names of the frameworks outside tolerance."""
         return tuple(count.framework for count in self.counts if not count.consistent)
 
     def render(self) -> str:
+        """Return the cross-framework counts as a table."""
         lines = [
             f"Cross-framework consistency (rtol {self.rtol:.1%}): "
             + ("OK" if self.consistent else "MISMATCH in " + ", ".join(self.outliers)),

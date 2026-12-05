@@ -42,6 +42,7 @@ class Coverage:
 
     @property
     def total(self) -> int:
+        """Number of modeled, free and unmodeled items."""
         return self.modeled + self.free + self.unmodeled
 
     @property
@@ -58,6 +59,7 @@ class Coverage:
         unmodeled_output_bytes: int = 0,
         unit: str = "equations",
     ) -> Coverage:
+        """Build coverage from counts and the names of the unmodeled items."""
         counts = Counter(unmodeled)
         ranked = tuple(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
         return cls(modeled, free, sum(counts.values()), ranked, unmodeled_output_bytes, unit)

@@ -1,8 +1,8 @@
 ---
-title: "Cross-framework consistency"
+title: "Check cross-framework consistency"
 description: "Check that PyTorch, JAX and TensorFlow count the same model the same way."
-section: "Guides"
-order: 3
+section: "How-to guides"
+order: 5
 ---
 
 A roofline efficiency of 4% tells you a workload is slow, not why. Before the gap can be

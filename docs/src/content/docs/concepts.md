@@ -1,8 +1,8 @@
 ---
 title: "Concepts"
 description: "How neural-cost models a workload: portable operations, static profiles, measurement and gap analysis."
-section: "Start"
-order: 2
+section: "Explanation"
+order: 1
 ---
 
 1. **Model or function** plus example inputs goes into an **adapter** (PyTorch, JAX, TensorFlow, or a custom `FrameworkAdapter`).
@@ -12,48 +12,26 @@ order: 2
 5. **Hardware detection** (chip table, STREAM triad, `nvidia-smi`, CPU fallback) produces a `HardwareSpec` with peak FLOP/s and bandwidth.
 6. **Gap analysis** combines all three into roofline efficiency, memory overhead and findings.
 
-## Supported operation kinds
+The [operations reference](../operations/) lists every operation kind and the layers each adapter captures.
 
-| Kind | Description |
-|---|---|
-| `linear` | Dense / fully-connected projection |
-| `conv2d` | 2-D convolution (NCHW / OIHW) |
-| `conv` | 1-D, 2-D or 3-D convolution, channels-first; `transposed`, grouped and depthwise variants |
-| `matmul` | Raw matrix multiply |
-| `embedding` | Token embedding lookup (read-only traffic model) |
-| `attention` | Multi-head self- or cross-attention (QKV projections + softmax + output); causal and sliding-window masks count only visible pairs |
-| `elementwise` | Point-wise ops (ReLU, exp, tanh, …) |
-| `softmax` / `layernorm` / `batchnorm` | Normalisation ops |
-| `rmsnorm` | Root Mean Square normalisation |
-| `swiglu` | Gated linear unit with Swish activation |
-| `pooling` | Max / average / adaptive / global pooling over 1 to 3 spatial dimensions |
-| `moe` | Mixture-of-Experts sparse routing and expert FFN execution |
-| `gather` / `scatter` | Indexed reads and in-place indexed updates; only touched elements count as traffic |
-| `custom` | Caller-supplied explicit FLOP count |
+## Why the bound is a lower bound
 
-A transposed `conv` counts `C_out / groups × prod(k)` MACs for every input
-element (the fvcore/ptflops convention), so the zeros a strided transposed
-convolution inserts are not counted. Plain 2-D convolutions keep the
-`conv2d` kind. `estimate_conv` estimates any `conv` record.
+A workload has to do its arithmetic and move its data. `analyze_gap` times each at
+the hardware's peak rate (FLOPs ÷ peak FLOP/s, and bytes ÷ bandwidth) and takes the
+larger of the two. This assumes that compute and memory transfers overlap perfectly
+and that nothing else costs time: no kernel launches, synchronization or framework
+overhead. Real runs pay those, so they are normally slower.
 
-Masked attention pairs are not useful work, so they are excluded.
-`attention` ops accept `kv_len` (key length; defaults to `seq_len`), `causal`,
-`window` (sliding window, requires `causal`) and `q_offset` (absolute position
-of the first query). A causal prefill scores `T(T+1)/2` pairs, about half of
-`T²`. A decode step against a 1024-token cache scores 1024 pairs per head.
-The adapters fill these in from `scaled_dot_product_attention(is_causal=...)`,
-`nn.MultiheadAttention(is_causal=...)`, Keras `use_causal_mask=True`, and the
-key length. Arbitrary `attn_mask` tensors are still counted as dense.
-`attention_visible_pairs(q_len, kv_len, causal=True, window=...)` returns the
-per-head count.
+The bound is only as good as its inputs. Unmodeled operations make it describe part
+of the workload, which is what coverage reports. A peak set below what the device
+achieves can put the bound above a measured time. The byte count is of unfused
+tensor traffic, so a compiler that fuses operations, or data that stays in cache,
+can move less than that. The report shows a fused bound and cache residency
+alongside it when they apply.
 
-Adapters automatically emit the right kind for each layer type:
-
-| Framework | Captured layer types |
-|---|---|
-| **PyTorch** | `Linear`, `Conv1d/2d/3d`, `ConvTranspose1d/2d/3d`, `Max/Avg/AdaptiveMax/AdaptiveAvgPool1d/2d/3d`, `Embedding`, `RNN`, `GRU`, `LSTM`, `MultiheadAttention`, `LayerNorm`, `BatchNorm1d/2d/3d` |
-| **TensorFlow** | `Dense`, `Conv1D/2D/3D`, `Conv1D/2D/3DTranspose`, `DepthwiseConv1D/2D`, `SeparableConv1D/2D` (as depthwise + pointwise), 1-D/2-D/3-D max, average and global pooling, `Embedding`, `GRU`, `LSTM`, `MultiHeadAttention`, `BatchNormalization`, `LayerNormalization` |
-| **JAX** | `dot_general` (matmul), `conv_general_dilated` (1-D to 3-D conv; `conv_transpose` as a transposed conv), elementwise/comparison/reduction primitives, `gather`/`scatter`/`dynamic_slice`/`dynamic_update_slice`, and `scan`/`while`/`cond` bodies |
+A bound that holds is not necessarily tight. [Validation](../validation/) shows how
+far real workloads run from it, and [gap attribution](../attribution/) splits the
+difference into causes.
 
 ## Current scope
 

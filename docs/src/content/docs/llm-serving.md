@@ -1,8 +1,8 @@
 ---
-title: "LLM serving models"
+title: "Model LLM serving costs"
 description: "Analytical cost models for MoE, speculative decoding, PagedAttention, continuous batching and SSMs."
-section: "Models"
-order: 1
+section: "How-to guides"
+order: 8
 ---
 
 `neural-cost` provides specialized theoretical models for modern LLM serving paradigms:

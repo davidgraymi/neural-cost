@@ -297,6 +297,7 @@ class QuantizationGapAnalysis:
     findings: tuple[str, ...]
 
     def render(self) -> str:
+        """Return the quantization analysis as a terminal-friendly report."""
         lines = [
             f"Quantization Analysis ({self.cost.quantization.name}, B={self.cost.batch_size}, K={self.cost.in_features}, N={self.cost.out_features})",
             f"  weight footprint: {self.cost.total_weight_bytes / 1e6:.2f} MB ({self.cost.weight_compression_ratio:.2f}x compression vs {self.cost.unquantized_weight_bytes / 1e6:.2f} MB)",
