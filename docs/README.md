@@ -23,10 +23,22 @@ frontmatter places it in the sidebar:
 ---
 title: "Page title"
 description: "One sentence shown under the title and in search results."
-section: "Guides"   # Start | Guides | Models | Reference
+section: "How-to guides"   # Tutorials | How-to guides | Reference | Explanation
 order: 7            # position within the section
 ---
 ```
+
+The sections follow [Diátaxis](https://diataxis.fr/). Give each page one job:
+
+| Section | The reader wants to | Write |
+|---|---|---|
+| Tutorials | learn by doing | one guided path with output at each step |
+| How-to guides | finish a task | the steps, assuming they know the basics |
+| Reference | look something up | complete, neutral facts |
+| Explanation | understand why | background, trade-offs and limits |
+
+Search is built by [Pagefind](https://pagefind.app/) after `astro build`, so it works in
+`npm run build && npm run preview` but not in `npm run dev`.
 
 Use `##` and `###` headings; they feed the "On this page" table of contents.
 Link between pages with relative URLs such as `../attribution/`. Other pages

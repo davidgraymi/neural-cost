@@ -1,7 +1,7 @@
 ---
-title: "Gap attribution"
+title: "Attribute the gap"
 description: "Split measured runtime into ordered physical components that sum to the median."
-section: "Guides"
+section: "How-to guides"
 order: 4
 ---
 

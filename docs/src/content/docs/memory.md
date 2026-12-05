@@ -1,8 +1,8 @@
 ---
-title: "Memory profiling"
+title: "Profile memory"
 description: "Static parameter, activation, gradient and optimizer-state bounds."
-section: "Guides"
-order: 5
+section: "How-to guides"
+order: 6
 ---
 
 `profile_model` combines FLOP/traffic estimation with parameter and activation

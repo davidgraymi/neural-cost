@@ -1,8 +1,8 @@
 ---
-title: "Pipeline profiling"
+title: "Profile a pipeline"
 description: "Benchmark multi-stage workloads and find unexplained time between stages."
-section: "Guides"
-order: 6
+section: "How-to guides"
+order: 7
 ---
 
 Real workloads are pipelines. One self-play search is tree bookkeeping plus

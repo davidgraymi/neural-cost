@@ -36,8 +36,9 @@ workload it covers.
 - Benchmarks: `python benchmarks/run.py` (or `make bench`) runs every suite. A new
   benchmark is a suite module in `benchmarks/suites/` that plans cases and times them
   with `harness.measure()`, so it gets the same timing, columns and metadata as the rest.
-- When you change a public API, update `README.md`, `skills/neural-cost/SKILL.md`
-  and the matching page in `docs/src/content/docs/` (the Astro website; see `docs/README.md`).
+- When you change a public API, update `skills/neural-cost/SKILL.md` and the matching page
+  in `docs/src/content/docs/` (the Astro website; see `docs/README.md`). Pages follow
+  Diátaxis. Keep `README.md` short: change it only when the install or quickstart changes.
   `tests/test_skill.py` executes the skill's Python examples and checks its CLI
   commands exist, so a stale skill fails CI.
 - Commit messages and PR titles follow Conventional Commits (`feat:`, `fix:`, `docs:`).

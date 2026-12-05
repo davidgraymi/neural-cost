@@ -20,10 +20,12 @@ class CostEstimate:
 
     @property
     def total_bytes(self) -> int:
+        """Bytes read plus bytes written."""
         return self.read_bytes + self.write_bytes
 
     @property
     def arithmetic_intensity(self) -> float:
+        """FLOPs per byte of traffic; 0 when there is no traffic."""
         return self.flops / self.total_bytes if self.total_bytes else 0.0
 
     def __add__(self, other: CostEstimate) -> CostEstimate:
@@ -499,30 +501,37 @@ class FusedCostEstimate:
 
     @property
     def flops(self) -> int:
+        """FLOPs, unchanged by fusion."""
         return self.unfused.flops
 
     @property
     def read_bytes(self) -> int:
+        """Bytes read after fusion."""
         return self.fused_read_bytes
 
     @property
     def write_bytes(self) -> int:
+        """Bytes written after fusion."""
         return self.fused_write_bytes
 
     @property
     def operations(self) -> int:
+        """Number of operations before fusion."""
         return self.unfused.operations
 
     @property
     def total_bytes(self) -> int:
+        """Bytes read plus bytes written after fusion."""
         return self.fused_read_bytes + self.fused_write_bytes
 
     @property
     def arithmetic_intensity(self) -> float:
+        """FLOPs per byte of fused traffic; 0 when there is no traffic."""
         return self.flops / self.total_bytes if self.total_bytes else 0.0
 
     @property
     def traffic_reduction_ratio(self) -> float:
+        """Fraction of the unfused traffic that fusion removes."""
         return self.eliminated_bytes / self.unfused.total_bytes if self.unfused.total_bytes else 0.0
 
 

@@ -33,6 +33,7 @@ class FrameworkAdapter(ABC):
         min_sample_seconds: float | None = None,
         **kwargs: Any,
     ) -> Measurement:
+        """Time ``function``; override to synchronise a device or collect memory statistics."""
         from ..profiler import benchmark
 
         return benchmark(

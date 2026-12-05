@@ -1,8 +1,8 @@
 ---
-title: "Contributing"
+title: "Contribute"
 description: "Development setup, formatting and the release-please release pipeline."
-section: "Reference"
-order: 5
+section: "How-to guides"
+order: 13
 ---
 
 For local development or running benchmarks directly from the source repository:

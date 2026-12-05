@@ -1,8 +1,8 @@
 ---
-title: "AI agent skill"
+title: "Install the agent skill"
 description: "Install the bundled skill so coding agents can profile models with neural-cost."
-section: "Reference"
-order: 4
+section: "How-to guides"
+order: 12
 ---
 
 neural-cost ships an agent skill ([`skills/neural-cost/SKILL.md`](https://github.com/davidgraymi/neural-cost/blob/main/skills/neural-cost/SKILL.md)).
