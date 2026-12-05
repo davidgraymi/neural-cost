@@ -89,11 +89,13 @@ def test_jax_group_norm_is_attributed_by_scope():
     adapter = JaxAdapter()
     operations = adapter.operations(jax.jit(model), args)
     norm_ops = [op for op in operations if "GroupNorm_0" in op.name]
-    assert any("reduce_sum" in op.name for op in norm_ops)
+    # GroupNorm and the ReLU after it fuse into one elementwise operation.
+    assert len(norm_ops) == 1 and "block_0/GroupNorm_0/fusion_" in norm_ops[0].name
     assert any(op.kind == "conv2d" and "Conv_0" in op.name for op in operations)
     assert adapter.coverage.unmodeled == 0
     # A reduction does one FLOP per input element, not per output element.
-    reduce_op = next(op for op in norm_ops if "reduce_sum" in op.name)
+    unfused = JaxAdapter(fuse_elementwise=False).operations(jax.jit(model), args)
+    reduce_op = next(op for op in unfused if "GroupNorm_0" in op.name and "reduce_sum" in op.name)
     assert estimate_operation(reduce_op).flops == 2 * 8 * 8 * 16
 
     result = analyze_gap(

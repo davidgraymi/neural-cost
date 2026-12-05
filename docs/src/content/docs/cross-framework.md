@@ -13,8 +13,11 @@ that check; [gap attribution](../attribution/) splits the measured time into cau
 ## How it works
 
 Adapters see a model at different granularity. A PyTorch hook records one
-`attention` op, while a JAX trace records the `dot_general`, `exp` and
-`reduce_sum` primitives that implement it. `flop_breakdown` separates
+`layernorm` op, while a JAX trace records the `reduce_sum`, `sub` and `rsqrt`
+primitives that implement it. `JaxAdapter` fuses such elementwise chains, folds
+bias adds into their matmul and collapses `q·kᵀ → softmax → ·v` into one
+`attention` op, so tensor traffic is comparable across adapters; FLOPs still
+follow each adapter's view. `flop_breakdown` separates
 granularity-invariant **dense FLOPs** (contractions, 2 FLOPs per MAC) and
 **unique parameters** from **auxiliary FLOPs** (point-wise work, which depends
 on what the adapter captures). Causal attention is one case where adapters

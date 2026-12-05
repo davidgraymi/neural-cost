@@ -43,7 +43,15 @@ have no device timeline, so the field stays `None` there.  `JaxAdapter` traces `
 `conv_general_dilated`, elementwise, comparison and reduction primitives, and
 indexing primitives (`gather`, `scatter*`, `dynamic_slice`,
 `dynamic_update_slice`), and waits for asynchronous device work during
-benchmarks.  Its peak memory is the allocator peak when the warmup or timed
+benchmarks.  It counts traffic at the granularity of the PyTorch and TensorFlow
+adapters, the way XLA's loop fusion runs it: a chain of elementwise primitives
+connected by dataflow (LayerNorm, GELU, softmax) becomes one `elementwise`
+operation (`attrs["fused_ops"]`) that reads each outside input once and writes
+one result, a bias `add` after a matmul or convolution is folded into it, and
+`q·kᵀ → softmax → ·v` with no parameter operands becomes one `attention`
+operation.  Fusion never crosses a `scan`, `while` or `cond`, and a chain is
+cut after any value read elsewhere.  `JaxAdapter(fuse_elementwise=False)`
+keeps one operation per primitive.  Its peak memory is the allocator peak when the warmup or timed
 calls raised it (GPU, TPU, jax-mps), otherwise (and on CPU) the peak of XLA's
 compiled memory plan for jitted functions; reserved memory is the allocator
 pool, never its capacity limit.  Counters a backend reports as -1 are treated
