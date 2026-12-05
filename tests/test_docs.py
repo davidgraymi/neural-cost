@@ -77,7 +77,8 @@ def test_cli_commands_parse(page):
 def test_skip_markers_give_a_reason():
     for page in PAGES:
         text = page.read_text("utf-8")
-        assert text.count("<!-- test: skip") == len(re.findall(SKIP + "```python", text)), (
+        markers = re.findall(r"^<!-- test: skip", text, flags=re.MULTILINE)
+        assert len(markers) == len(re.findall(SKIP + "```python", text)), (
             f"{_id(page)}: write skip markers as <!-- test: skip (reason) --> "
             "directly above a ```python block"
         )
