@@ -46,6 +46,9 @@ workload it covers.
   each option does) or `docs/explanation/` (why and how it works), add it to `nav` in
   `zensical.toml`, and link pages by relative `.md` path. A moved page gets an entry in
   `redirect_maps`. `make docs` builds with `--strict`, as CI does, so broken links fail.
+- `docs/reference/cli.md` is generated from the argparse parser. After changing a command
+  or option, run `python scripts/cli_reference.py`; `tests/test_cli_reference.py` fails
+  until you do, and also requires help text on every option.
 - Commit messages and PR titles follow Conventional Commits (`feat:`, `fix:`, `docs:`).
   PRs are squash-merged, so the PR title is what release-please reads to choose the
   next version and write `CHANGELOG.md`. Never bump the version in `pyproject.toml`,

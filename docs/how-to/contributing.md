@@ -68,6 +68,13 @@ To add a page, create it in the matching `docs/` folder (`tutorials/`, `how-to/`
 pages by relative path (`../reference/cli.md`). If you move a page, add its old path to
 `redirect_maps` so existing links keep working.
 
+The [CLI reference](../reference/cli.md) is generated from the command-line parser.
+After changing a command or option, regenerate it:
+
+```bash
+python scripts/cli_reference.py
+```
+
 ## Versioning & Releases
 
 Releases are automated with [release-please](https://github.com/googleapis/release-please)

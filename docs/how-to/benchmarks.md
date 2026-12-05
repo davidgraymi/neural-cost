@@ -1,15 +1,19 @@
 ---
 title: "Run the benchmarks"
-description: "One command runs every benchmark on any device and OS, with the same output and full provenance."
+description: "Run every benchmark suite on any device and OS with one command, and share the results."
 ---
+
+The benchmark suites live in the source repository, not the installed package. What
+each suite times and the files a run writes are described in
+[Benchmark suites and output](../reference/benchmark-suites.md).
 
 ## Run every benchmark
 
-One command runs every benchmark suite, in every installed framework, on
-every device those frameworks can use. It works the same on Linux, macOS and
-Windows, from any directory:
+One command runs every suite, in every installed framework, on every device those
+frameworks can use. It works the same on Linux, macOS and Windows, from any directory:
 
 ```bash
+git clone https://github.com/davidgraymi/neural-cost.git && cd neural-cost
 pip install -e '.[torch,jax,tensorflow]'
 python benchmarks/run.py            # everything, every device found
 python benchmarks/run.py --quick    # smaller grid, 5 warmup / 15 repeats
@@ -24,101 +28,19 @@ from benchmarks import run_benchmarks
 payload = run_benchmarks(quick=True, suites=["models"], devices=["cpu", "cuda"])
 ```
 
-Narrow a run with `--suites`, `--frameworks` and `--devices`; print the plan
-without running anything with `--list`.
+Results go to `benchmarks/results/<machine>/<UTC time>-<commit>/`; pass
+`--results-dir` to write elsewhere.
 
-| Suite | What it times | Frameworks |
-|---|---|---|
-| `models` | FF DNN, ConvNeXt, ViT, Transformer (`--include-legacy` adds CNN, RNN, LSTM) at `--scale`, eager and compiled | PyTorch, JAX, TensorFlow |
-| `llm` | Prefill, KV-cache decode, paged decode, MoE decode and the three speculative-decoding kernels, eager and compiled | PyTorch |
-| `validation` | The grid in `benchmarks/validate.py`: lower-bound validity plus zero-shot, op-replay and leave-one-out predictions | PyTorch, JAX, TensorFlow |
+## Run part of it
 
-### Every benchmark is measured the same way
+Narrow a run with `--suites`, `--frameworks` and `--devices`. Print the plan without
+running anything with `--list`:
 
-Each suite only *plans* cases: one per `suite × framework × device ×
-workload × variant × batch`. The harness (`benchmarks/harness.py`) then treats
-every case identically:
-
-* **Same timing.** Every case goes through one function, `measure()`. It runs
-  the case for at least `--min-warmup-seconds` (compiles, ramps GPU clocks),
-  then times it through the framework adapter's `benchmark()` with the same
-  `--warmup`, `--repeats` and `--min-sample-ms` settings. That is the same code
-  path users run, with device sync, sync-overhead measurement and profiler
-  device time. Defaults: 15 warmup and 40 repeats (5 and 15 with `--quick`).
-* **Same grid on every device.** The CPU and every accelerator run the same
-  workloads, batches and variants. `eager` is the model called directly;
-  `compiled` is `torch.compile`, `jax.jit` or `tf.function(jit_compile=True)`.
-  XLA's CPU backend runs depthwise convolutions slowly, so compiling a
-  depthwise-heavy model such as ConvNeXt can make it slower than eager in
-  TensorFlow (see [Apple M3](#apple-m3)).
-* **Same roofline.** Each device's `HardwareSpec` is detected once per run and
-  shared by every framework and suite (override it with
-  `--spec cuda:312e12:2.0e12`).
-* **Same memory budget.** A configuration whose estimated footprint (times 3
-  for allocator pools) exceeds the device's budget is skipped in every
-  framework, along with the larger batches of that architecture. For
-  inference the footprint comes from the shared model tables (parameters plus
-  the input and the largest block's live tensors), not from each framework's
-  traced graph, so every framework skips the same configurations.
-* **Peak memory on jax-mps.** jax-mps cannot reset its peak-memory counter
-  and gives no compiled memory plan, so a case gets a peak only if it raises
-  the worker's high-water mark. Its `models` and `validation` cases therefore
-  run from the smallest estimated footprint to the largest (validation
-  calibrates after timing), and a case that still has no peak says why in
-  `extra.peak_memory_note`, which `REPORT.md` repeats in the Coverage table's
-  Note column.
-* **Same output.** Every case becomes one row with the same columns, whatever
-  the suite. A case that cannot run still gets a row, with `status`
-  `skipped`, `unsupported` or `error` and a `reason`. Floats carry 6
-  significant digits.
-* **Isolated.** Each (suite, framework, device) group runs in its own Python
-  process. A crash, out-of-memory kill or `--timeout-minutes` marks that
-  group's unfinished cases as errors, and the run carries on. JAX and
-  TensorFlow are pinned to the group's device (`JAX_PLATFORMS`,
-  `CUDA_VISIBLE_DEVICES`) and never preallocate GPU memory.
-
-### Output
-
-```text
-benchmarks/results/<machine>/<UTC time>-<commit>/     e.g. apple-m3/20261130T234313Z-28daa39/
-  results.json   run metadata + one row per case
-  results.csv    the same rows, one column each (suite-specific values in `extra`, as JSON)
-  REPORT.md      the same tables for every run, plus figures/ when matplotlib is installed
-benchmarks/results/<machine>/LATEST                  name of the newest run
+```bash
+python benchmarks/run.py --suites validation --devices cpu --list
 ```
 
-`results.json` records:
-
-* **When:** start and finish (UTC), duration, local time zone.
-* **What code:** neural-cost version, full git commit, `git describe`, branch,
-  whether the tree had local changes, and the remote.
-* **What software:** Python version, implementation and build; the version of
-  every package that can move a number (torch, jax, jaxlib, the JAX GPU
-  plugins, tensorflow, keras, numpy, ...); each framework's devices,
-  CUDA/cuDNN/HIP versions and compute capability; and the framework settings
-  in the environment (`JAX_PLATFORMS`, `XLA_FLAGS`, `CUDA_VISIBLE_DEVICES`,
-  thread counts, ...). Only the exact names listed in
-  `run_info.RECORDED_ENVIRONMENT_VARIABLES` are recorded, so no secret in the
-  environment can end up in published results.
-* **What machine:** OS and kernel, CPU model, physical and logical cores, RAM,
-  and each device's name, memory budget and roofline spec with its source.
-* **How:** the exact command line and every setting.
-
-Pass `--results-dir` to write elsewhere. Rebuild `REPORT.md`, `results.csv`
-and the figures from a `results.json` with
-`python benchmarks/run.py --report path/to/results.json`.
-
-`REPORT.md` has the same sections for every run: run metadata, devices and
-specs, coverage (cases per status for each suite, framework and device),
-compiled-vs-eager speedups, the accelerator-vs-CPU crossover batch, validation
-error rates, speculative-decoding speedups, then one table per suite and
-device with the same columns.
-
-To explain an anomaly in a run, write a `NOTES.md` next to its `results.json`.
-`REPORT.md` includes it under *Notes*, and `--report` keeps it when it rebuilds
-the report.
-
-### GPU-vs-CPU crossover
+## Find where the GPU overtakes the CPU
 
 When a run includes the CPU and an accelerator, `REPORT.md` lists, for each
 framework and architecture, the first batch at which the accelerator beats the
@@ -128,128 +50,14 @@ CPU. Sweep a finer grid with `--batches`:
 python benchmarks/run.py --suites models --batches 1 4 8 16 32 64 128 256 512 1024
 ```
 
-### Model definitions
-
-The `models` suite builds each architecture per framework
-(`benchmarks/models/torch_models.py`, `jax_models.py`, `tf_models.py`) from the
-dimensions in `configs.py`, so the three frameworks run the same network at a
-given `--scale`. PyTorch is the reference: the JAX and Keras models copy its
-layers, biases and LayerNorms. `tests/test_benchmark_models.py` checks that the
-JAX and TensorFlow adapters report FLOPs within 5% and parameters within 3% of
-PyTorch. In practice they are within 3% and 2%: JAX counts LayerNorm and GELU as
-primitive ops, and counts the ViT position embedding as a parameter.
-
-`--precision fp16|bf16` runs in PyTorch and JAX; `--mode train_step|backward_only`
-runs in PyTorch. Other frameworks record those cases as `unsupported`.
+## Run on a 16 GB Mac
 
 On a 16 GB Mac, set `PYTORCH_MPS_HIGH_WATERMARK_RATIO=1.0` and
 `PYTORCH_MPS_LOW_WATERMARK_RATIO=0.8` so PyTorch raises an out-of-memory error
 before macOS kills the process. TensorFlow runs on the CPU on macOS
 (tensorflow-metal is unmaintained).
 
-### CPU and GPU runs are identical
-
-There is no separate GPU benchmark any more. The CPU and every accelerator run
-the same grid, variants and timing settings. Device placement (`.to(device)`,
-`jax.device_put`, `tf.device`) and synchronisation (`torch.cuda.synchronize`,
-MPS events, `block_until_ready`) come from the adapters, so the only thing
-that changes between devices is the device.
-
-## Published results
-
-### Apple M3
-
-Run [`20261130T234313Z-28daa39`](https://github.com/davidgraymi/neural-cost/tree/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39)
-([`REPORT.md`](https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39/REPORT.md), [`results.json`](https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39/results.json),
-[`results.csv`](https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39/results.csv), [`figures/`](https://github.com/davidgraymi/neural-cost/tree/main/benchmarks/results/apple-m3/20261130T234313Z-28daa39/figures))
-is a full `python benchmarks/run.py` on an Apple M3 MacBook Pro (8-core CPU,
-10-core GPU, 16 GiB) at neural-cost 0.20.0 (`28daa39`), with torch 2.15.0,
-jax 0.11.2 + jax-mps 0.11.1 and tensorflow 2.21.0. It took 90.5 minutes.
-Every case is fp32 inference, timed as the median of 40 samples after 15
-warm-up runs; `REPORT.md` gives each case's coefficient of variation and p95.
-Batches are 1, 4, 16 and 64 for `models`, 1 for `llm`, and 1–128 for
-`validation`.
-
-Coverage: 275 cases ran, 0 errors, 0 lower-bound violations.
-
-* `models` (PyTorch, JAX, TensorFlow on CPU; PyTorch and JAX on MPS): 128 ran.
-  32 configurations were skipped because their estimated footprint exceeds
-  the memory budget (12.8 GiB CPU, 11.8 GiB MPS), all at batch 16 or 64.
-* `llm` (PyTorch only, CPU and MPS): 52 ran. The suite has no JAX or
-  TensorFlow implementation.
-* `validation`: all 95 ran; see [Validation](../explanation/validation.md) for the scores.
-* TensorFlow cannot use MPS on macOS (tensorflow-metal is unmaintained), so it
-  ran on the CPU only.
-
-Both devices are scored against the Apple M3 table bandwidth (100 GB/s). The
-run's spec source credits a CPU NumPy STREAM triad for it, but the table value
-was the larger one, and no bandwidth was measured on the GPU. The harness now
-measures achievable FLOP/s and bandwidth on each device through PyTorch or JAX
-during the probe, reports them in a *Measured on device* column, and names the
-origin of every number in the spec source
-([#123](https://github.com/davidgraymi/neural-cost/issues/123)). Known
-anomalies in this run, each with an open issue:
-
-* PyTorch MoE decode on MPS is about 6× slower than on the CPU (3.53 ms vs
-  0.59 ms eager), from host syncs in the routing loop:
-  [#119](https://github.com/davidgraymi/neural-cost/issues/119).
-* PyTorch ConvNeXt on the CPU slows down 14× from batch 4 to batch 16, and
-  `torch.compile` is 2–3× slower than eager at batch 1 and 4:
-  [#120](https://github.com/davidgraymi/neural-cost/issues/120). Both come from
-  PyTorch: the macOS arm64 wheel has no oneDNN, so the depthwise convolution
-  runs one channel at a time, PyTorch moves those calls to the slower NNPACK
-  from batch 16, and Inductor's `channels_last` layout optimization makes the
-  same calls slower. The run's `REPORT.md` has the profile and workarounds
-  under *Notes*.
-* TensorFlow-compiled ConvNeXt is about 2× slower than eager on the CPU at
-  batch 4 and above ([#121](https://github.com/davidgraymi/neural-cost/issues/121)).
-  The cause is XLA's CPU backend. It has no fast kernel for depthwise
-  convolutions, so each 7×7 depthwise layer runs about 6× slower under
-  `jit_compile=True` than in TensorFlow's own kernel. On an M1 at batch 4,
-  stage-1 shape (56×56×96), it takes 19.5 ms under XLA and 3.2 ms in a plain
-  `tf.function`. XLA still makes the LayerNorm and GELU layers faster, but
-  ConvNeXt has 18 depthwise layers, enough to cancel that gain. The
-  benchmark's setup is not the problem:
-  * Plain `tf.function` (no XLA) avoids the slowdown: 165 ms against 260 ms
-    eager and 271 ms XLA for the full model at batch 4. It loses to XLA on
-    every other model (FF DNN, ViT and Transformer are 1.2–1.6× faster under
-    XLA), so `compiled` stays `jit_compile=True`, the same compiler as `jax.jit`.
-  * The optimized HLO sends the depthwise convolution
-    (`feature_group_count=96`) to a YNNPACK fusion. Turning YNNPACK off with
-    `--xla_cpu_experimental_ynn_fusion_type=` makes it slower (42 ms).
-    `--xla_cpu_use_xnnpack=false`, `--xla_cpu_use_acl=true` and
-    `--xla_cpu_use_thunk_runtime=false` make no difference.
-  * The `Empty bitcode string provided for eigen` warning is unrelated. The
-    slow operation never goes through Eigen.
-  * JAX uses the same XLA kernel in both of its modes (about 19 ms for the
-    same layer, eager and `jax.jit`), so JAX ConvNeXt has no compiled-vs-eager
-    gap on the CPU. Its convolutions are simply slow in both modes.
-* Peak memory is missing for every MPS and TensorFlow case:
-  [#122](https://github.com/davidgraymi/neural-cost/issues/122). PyTorch MPS
-  now samples the allocator after every op of an extra untimed call, and JAX
-  takes the allocator snapshot before warmup so jax-mps peaks count.
-  The report's Coverage table counts the cases with a measured peak; an empty
-  value means not measured. jax-mps cases now run from the smallest estimated
-  footprint to the largest
-  ([#142](https://github.com/davidgraymi/neural-cost/issues/142)); this run
-  predates that. TensorFlow CPU workers now run with the BFC allocator
-  (`TF_CPU_ALLOCATOR_USE_BFC=true`), whose statistics give a peak
-  ([#143](https://github.com/davidgraymi/neural-cost/issues/143)); this run
-  used TensorFlow's default CPU allocator, so it has no TensorFlow CPU peak.
-  Eager JAX on the CPU stays unmeasured, as its backend has no allocator
-  statistics (#143).
-* The speculative-decoding kernels were sized so speculation never wins
-  (0.49–0.77× at gamma 4, acceptance 0.7): [#124](https://github.com/davidgraymi/neural-cost/issues/124).
-  The `llm` suite now uses an 8-layer target over a 1024-token context
-  (memory-bound, about 30× a draft step's KV bytes), and the summary reports
-  the measured draft/target step ratio.
-
-Older Apple M3 reports in `benchmarks/results/apple-m3/` (`BENCHMARK_REPORT.md`,
-`GPU_BENCHMARK_REPORT.md`, `VALIDATION_REPORT.md` and their JSON files) were
-produced by the separate pre-unified scripts with different models and
-settings. They are kept as an archive and are not comparable with this run.
-
-## Free CUDA runs (Colab or Kaggle)
+## Run on a free CUDA GPU
 
 [`benchmarks/cloud_gpu_benchmark.ipynb`](https://github.com/davidgraymi/neural-cost/blob/main/benchmarks/cloud_gpu_benchmark.ipynb)
 runs the suite on a free NVIDIA GPU. Open it in Google Colab (*Runtime → Change
@@ -258,101 +66,36 @@ runtime type → T4 GPU*) or Kaggle (*Accelerator → GPU T4 x2 / P100*), set
 installs it, runs `benchmarks/run.py` and downloads a zip to unpack into
 `benchmarks/results/`.
 
-## Continuous integration
+## Rebuild or annotate a report
 
-Every pull request runs a tiny version of every suite on Linux, macOS and
-Windows (`ci.yml`, job *Benchmarks run*), so the runner keeps working on all
-three. Hosted runners are shared VMs, so those timings are kept as build
-artifacts, never published.
+Rebuild `REPORT.md`, `results.csv` and the figures from a `results.json` with
+`python benchmarks/run.py --report path/to/results.json`.
 
-`.github/workflows/benchmark-validation.yml` runs for every release, against the
-wheel just published to PyPI, and on demand. It reports problems rather than
-blocking the release: the same check already runs on every pull request. It runs
-`run.py --quick --suites validation --devices cpu --fail-on-violation` and fails
-if any measured runtime beats its roofline lower bound by more than the 10% noise tolerance.
+To explain an anomaly in a run, write a `NOTES.md` next to its `results.json`.
+`REPORT.md` includes it under *Notes*, and `--report` keeps it when it rebuilds
+the report.
 
-## JAX on Apple Silicon (MPS / Metal)
+To check the published numbers against yours, see
+[Published benchmark results](../explanation/benchmark-results.md).
 
-JAX requires an explicit GPU plugin to run on Apple Silicon GPUs.
-**Without a plugin, JAX silently falls back to CPU** even on MPS-capable machines.
-Install one of:
+## Compare frameworks quickly
+
+`neural-cost compare` runs head-to-head benchmarks across the installed frameworks:
 
 ```bash
-# Official Apple plugin via package extra:
-pip install "neural-cost[jax-metal]"
-# or directly:
-pip install jax-metal
-
-# Community jax-mps plugin via package extra:
-pip install "neural-cost[jax-mps]"
-# or directly:
-pip install jax-mps && python benchmarks/run.py   # run.py selects JAX's mps device itself
+neural-cost compare
+neural-cost compare --warmup 10 --repeats 30
 ```
 
-**What the plugins are.** `jax-metal` is Apple's Metal PJRT plugin.
-[`jax-mps`](https://github.com/tillahoffmann/jax-mps) is a community PJRT plugin.
-It maps the StableHLO that JAX emits onto MLX operations, which run on the
-Apple GPU. Both are experimental. jax-mps has no float64 and no sub-byte or fp8
-dtypes, and it is single-device.
-
-**Version pins.** jax-mps is compiled against one jaxlib minor version's
-StableHLO bytecode. jax-mps 0.11.x requires `jax>=0.11,<0.12`,
-`jaxlib>=0.11,<0.12` and Python ≥ 3.12. With a mismatched jaxlib, JIT
-compilation fails with deserialization errors. The `neural-cost[jax-mps]`
-extra carries the same pin (`jax>=0.11,<0.12`), so installing it with
-`neural-cost[jax]` resolves to a compatible jax. The plain `jax` extra only
-requires `jax>=0.4`. If you upgrade jax yourself, upgrade jax-mps to the
-matching minor release. On Python 3.11 the jax-mps extra installs nothing.
-jax-metal 0.1.1, its latest release, only works with jax/jaxlib **0.4.34**.
-With newer jaxlib the `METAL` device is listed, but every computation fails
-with `unknown attribute code` (a StableHLO bytecode mismatch). The
-`neural-cost[jax-metal]` extra pins `jax==0.4.34`/`jaxlib==0.4.34`. jaxlib
-0.4.34 has no wheels for Python ≥ 3.14, where the extra installs nothing. The
-two plugin extras need different jax versions, so install one or the other,
-never both.
-
-**Selecting a backend.** JAX uses one platform per process, chosen by
-`JAX_PLATFORMS` before `import jax`. Use `cpu`, `mps` (jax-mps) or `METAL`
-(jax-metal). Check with `jax.devices()[0].platform`. Score each run against
-its own device with `JaxAdapter().hardware()`, and compare platforms with
-`neural-cost compare bench.py:build --platforms cpu,mps`.
-
-**Worked example.** [`examples/jax_flax_apple_silicon.py`](https://github.com/davidgraymi/neural-cost/blob/main/examples/jax_flax_apple_silicon.py)
-profiles an AlphaZero-style Flax ResNet with GroupNorm (batch 128, 8×8×119)
-end to end. It shows the exact `JaxAdapter` call for a jitted Flax `apply`
-(weights as argument 0 with `parameter_argnums=(0,)`), device-aware specs,
-coverage, and the per-module breakdown:
-
-```bash
-pip install "neural-cost[jax]" flax
-JAX_PLATFORMS=cpu python examples/jax_flax_apple_silicon.py
-python examples/jax_flax_apple_silicon.py --compare cpu,mps
-```
-
-For a closure such as `jax.jit(lambda x: model.apply(variables, x))`, use
-`JaxAdapter().operations(fn, (obs,))`. Closed-over arrays are treated as
-parameters automatically.
-
-Without a plugin, `run.py` records JAX's `mps` cases as skipped and names the
-plugin to install.
-
-Known JAX MPS limitations (tracked upstream):
-- `jax.jit()` **regresses CNN latency 3×** on MPS — XLA's Metal conv lowering inserts
-  extra memory-layout transposes for statically-shaped graphs (known bug).
-- `jax.jit()` gains are large for LSTM (+1.79×) and Transformer (+1.12×) where XLA
-  eliminates intermediate tensor roundtrips.
-
-## Quick standalone comparison
-
-`examples/architecture_comparison.py` is a single-file example, separate from
-the benchmark suites: five small architectures (hidden dimension 128, batch
-16) in every installed framework, with a terminal report.
+`examples/architecture_comparison.py` is a single-file example, separate from the
+benchmark suites: five small architectures (hidden dimension 128, batch 16) in every
+installed framework, with a terminal report.
 
 ```bash
 python examples/architecture_comparison.py   # --peak-flops / --memory-bandwidth to override
 ```
 
-<details>
+<details markdown>
 <summary>Sample output (Apple M3, 3.6 TFLOP/s · 100 GB/s, batch=16, seq=32)</summary>
 
 ```
@@ -497,19 +240,13 @@ TensorFlow       421.4M       1.6M      10.0   42.19    11.910   0.054     1.0% 
 
 </details>
 
-## Matrix-multiply workload comparison (original)
-
-For a quick cross-framework sanity check on plain matmul shapes, run:
+For a cross-framework check on plain matmul shapes:
 
 ```bash
 pip install "neural-cost[torch,jax,tensorflow]"
-# Or from local editable checkout:
-# pip install -e '.[torch,jax,tensorflow]'
 python examples/compare_frameworks.py
-```
-
-Optional overrides with known hardware specs:
-
-```bash
 python examples/compare_frameworks.py --peak-flops 312e12 --memory-bandwidth 1.6e12
 ```
+
+To compare one JAX function across platforms, see
+[Run JAX on Apple Silicon](jax-apple-silicon.md#compare-one-jax-function-across-platforms).

@@ -49,3 +49,19 @@ gap = analyze_distributed_gap(cost, topo, overlap_efficiency=0.85)
 print(gap.render())
 # Reports MFU, step time, communication overhead, pipeline bubble fraction, and memory fit
 ```
+
+## From the command line
+
+The same model of Llama-3 70B training on 16 nodes of 8 H100s:
+
+```bash
+neural-cost distributed \
+    --parameters 70e9 --batch-size 128 --seq-len 4096 --embed-dim 8192 --num-layers 80 \
+    --num-nodes 16 --devices-per-node 8 --tp 8 --pp 4 --dp 4 --microbatches 8 \
+    --dp-mode zero3_fsdp --intra-node nvlink4 --inter-node infiniband_ndr
+
+# The communication breakdown as JSON:
+neural-cost distributed --parameters 7e9 --batch-size 32 --tp 2 --dp 4 --json
+```
+
+Every option is listed in the [CLI reference](../reference/cli.md#neural-cost-distributed).
