@@ -41,6 +41,10 @@ The formatter and linter cover `src`, `tests`, `scripts`, `benchmarks` and `exam
 mypy checks all of `src/neural_cost` with no per-module exemptions. Fix type errors rather
 than silencing them; a `# type: ignore[code]` needs a comment saying why.
 
+CI measures coverage on every pull request. On each push to `main` it also writes the
+figure to `coverage.json` on the `badges` branch, which the README badge reads. Don't
+edit that branch by hand.
+
 ## Versioning & Releases
 
 Releases are automated with [release-please](https://github.com/googleapis/release-please)

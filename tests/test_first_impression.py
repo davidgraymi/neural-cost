@@ -1,5 +1,6 @@
 """What a new user sees first: README, badges, typing marker and docstrings (issue #160)."""
 
+import importlib.util
 import inspect
 import re
 import tomllib
@@ -20,9 +21,14 @@ def test_package_is_marked_typed():
     assert (Path(neural_cost.__file__).parent / "py.typed").is_file()
 
 
-def test_coverage_badge_matches_the_enforced_floor():
-    floor = PYPROJECT["tool"]["coverage"]["report"]["fail_under"]
-    assert f"coverage-%E2%89%A5{floor}%25" in README
+def test_coverage_badge_shows_the_measured_figure():
+    path = ROOT / "scripts" / "coverage_badge.py"
+    spec = importlib.util.spec_from_file_location("coverage_badge", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    totals = {"percent_covered": 83.44, "percent_covered_display": "83.4"}
+    assert module.badge({"totals": totals})["message"] == "83.4%"
+    assert "neural-cost/badges/coverage.json" in README
 
 
 def test_readme_links_work_on_pypi():
