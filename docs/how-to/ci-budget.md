@@ -23,7 +23,7 @@ Pass the architecture (or a Hugging Face model ID) and one or more budgets:
 | KV cache fragmentation (paged attention) | `--max-fragmentation-ratio 0.1` |
 
 ```bash
-neural-cost audit meta-llama/Meta-Llama-3-8B --max-vram 16GB --max-latency-ms 25.0
+neural-cost audit mistralai/Mistral-7B-v0.1 --max-vram 16GB --max-latency-ms 25.0
 ```
 
 ## Fix the target hardware

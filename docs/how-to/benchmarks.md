@@ -22,6 +22,7 @@ python -m benchmarks                # the same command
 
 From Python:
 
+<!-- test: skip (runs every benchmark from a source checkout) -->
 ```python
 from benchmarks import run_benchmarks
 

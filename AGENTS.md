@@ -49,6 +49,10 @@ workload it covers.
 - `docs/reference/cli.md` is generated from the argparse parser. After changing a command
   or option, run `python scripts/cli_reference.py`; `tests/test_cli_reference.py` fails
   until you do, and also requires help text on every option.
+- `tests/test_docs.py` runs every ```python block in `docs/` and `README.md` (each page in
+  order, like a notebook) and parses every `neural-cost` command in ```bash blocks. Write
+  complete examples; mark a block that can't run in CI with
+  `<!-- test: skip (reason) -->` on the line above it.
 - Commit messages and PR titles follow Conventional Commits (`feat:`, `fix:`, `docs:`).
   PRs are squash-merged, so the PR title is what release-please reads to choose the
   next version and write `CHANGELOG.md`. Never bump the version in `pyproject.toml`,

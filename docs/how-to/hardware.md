@@ -32,7 +32,13 @@ By default `detect_hardware()` describes the fastest detected accelerator. If th
 workload runs on a different device, for example JAX with `JAX_PLATFORMS=cpu` on an
 Apple Silicon Mac, pass `device=` so the run is scored against the right peak:
 
+<!-- test: skip (needs JAX, PyTorch and an Apple GPU) -->
 ```python
+import jax
+import torch
+from neural_cost import detect_hardware
+from neural_cost.adapters import JaxAdapter
+
 cpu_spec, _ = detect_hardware(device="cpu")             # skip GPU tables
 spec, _ = detect_hardware(device=jax.devices()[0])      # JAX device object
 spec, _ = detect_hardware(device=torch.device("mps"))   # torch device
@@ -52,7 +58,10 @@ Pass a framework device object, and `detect_hardware()` also measures achievable
 FLOP/s and bandwidth on that device through the framework. Or measure once with
 `measure_device()` and pass the result as `measured=`:
 
+<!-- test: skip (needs an Apple GPU) -->
 ```python
+import jax
+import torch
 from neural_cost import detect_hardware, measure_device
 
 spec, info = detect_hardware(device=torch.device("mps"))
@@ -74,7 +83,11 @@ peak can sit well below the datasheet. `JaxAdapter` measures both peaks on the d
 with a matmul sweep for FLOP/s and a streaming `x + 1` sweep for bandwidth. Results are
 cached per device for the process:
 
+<!-- test: skip (needs a JAX GPU device) -->
 ```python
+import jax
+from neural_cost.adapters import JaxAdapter
+
 adapter = JaxAdapter()
 calibration = adapter.calibrate(device=jax.devices()[0])     # HardwareCalibration
 spec = calibration.to_hardware_spec(device_type="gpu")       # score against achievable peaks

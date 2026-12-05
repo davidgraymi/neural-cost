@@ -68,6 +68,11 @@ To add a page, create it in the matching `docs/` folder (`tutorials/`, `how-to/`
 pages by relative path (`../reference/cli.md`). If you move a page, add its old path to
 `redirect_maps` so existing links keep working.
 
+CI runs every Python example in the docs and README, each page's blocks in order in one
+namespace, and checks that every `neural-cost` command parses. Write examples a reader
+can paste and run. If one can't run in CI (it needs a GPU or the network, or it's a
+fragment), put `<!-- test: skip (reason) -->` on the line above it.
+
 The [CLI reference](../reference/cli.md) is generated from the command-line parser.
 After changing a command or option, regenerate it:
 

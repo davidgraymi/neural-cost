@@ -25,6 +25,7 @@ counts the full score matrix it computes. Compare non-causal models, or
 models built the same way, when you expect exact agreement. `cross_check`
 then compares adapters against their median:
 
+<!-- test: skip (fragment: needs the same model in all three frameworks) -->
 ```python
 from neural_cost import cross_check
 from neural_cost.adapters import JaxAdapter, TensorFlowAdapter, TorchAdapter
