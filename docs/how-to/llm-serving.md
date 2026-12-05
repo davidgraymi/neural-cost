@@ -1,5 +1,5 @@
 ---
-title: "LLM serving models"
+title: "Model LLM serving costs"
 description: "Analytical cost models for MoE, speculative decoding, PagedAttention, continuous batching and SSMs."
 ---
 

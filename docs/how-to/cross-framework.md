@@ -1,5 +1,5 @@
 ---
-title: "Check that frameworks agree"
+title: "Check cross-framework consistency"
 description: "Check that PyTorch, JAX and TensorFlow count the same model the same way."
 ---
 

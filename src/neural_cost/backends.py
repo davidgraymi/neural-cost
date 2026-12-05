@@ -54,6 +54,7 @@ class BackendResult:
 
     @property
     def ok(self) -> bool:
+        """Whether the platform ran and produced a timing."""
         return self.error is None and self.median_seconds is not None
 
 
@@ -75,10 +76,12 @@ class BackendComparison:
         return base.median_seconds / other.median_seconds
 
     def fastest(self) -> BackendResult | None:
+        """Return the successful platform with the lowest median, or ``None``."""
         timed = [r for r in self.results if r.ok]
         return min(timed, key=lambda r: r.median_seconds or 0.0, default=None)
 
     def render(self) -> str:
+        """Return the comparison as a table, with failed platforms listed after it."""
         rows = [
             ("platform", "device", "median", "speedup", "hardware spec", "roofline", "coverage")
         ]
@@ -119,6 +122,7 @@ class BackendComparison:
         return "\n".join(line.rstrip() for line in lines)
 
     def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serialisable dict, including each platform's speedup."""
         return {
             "baseline": self.baseline,
             "results": [

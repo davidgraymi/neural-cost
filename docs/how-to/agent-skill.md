@@ -1,5 +1,5 @@
 ---
-title: "Install the AI agent skill"
+title: "Install the agent skill"
 description: "Install the bundled skill so coding agents can profile models with neural-cost."
 ---
 

@@ -1,5 +1,5 @@
 ---
-title: "Contributing"
+title: "Contribute"
 description: "Development setup, formatting and the release-please release pipeline."
 ---
 
@@ -39,21 +39,34 @@ The formatter and linter cover `src`, `tests`, `scripts`, `benchmarks` and `exam
 mypy checks all of `src/neural_cost` with no per-module exemptions. Fix type errors rather
 than silencing them; a `# type: ignore[code]` needs a comment saying why.
 
+CI measures coverage on every pull request. On each push to `main` it also writes the
+figure to `coverage.json` on the `badges` branch, which the README badge reads. Don't
+edit that branch by hand.
+
 ## Documentation
 
 The docs are built with [Zensical](https://zensical.org/) from `docs/` and
 `zensical.toml`, and published at `/neural-cost/docs/` next to the Astro landing page
-in `website/`. Pages are grouped by [Diátaxis](https://diataxis.fr/): tutorials,
-how-to guides, reference and explanation.
+in `website/`.
 
 ```bash
 make docs-serve   # live preview
 make docs         # strict build into site/, as CI runs it
 ```
 
-To add a page, create it in the matching `docs/` folder, add it to `nav` in
-`zensical.toml`, and link other pages by relative path (`../how-to/hardware.md`). If you
-move a page, add its old path to `redirect_maps` so existing links keep working.
+Pages are grouped by [Diátaxis](https://diataxis.fr/). Give each page one job:
+
+| Section | The reader wants to | Write |
+|---|---|---|
+| Tutorials | learn by doing | one guided path with output at each step |
+| How-to guides | finish a task | the steps, assuming they know the basics |
+| Reference | look something up | complete, neutral facts |
+| Explanation | understand why | background, trade-offs and limits |
+
+To add a page, create it in the matching `docs/` folder (`tutorials/`, `how-to/`,
+`reference/` or `explanation/`), add it to `nav` in `zensical.toml`, and link other
+pages by relative path (`../reference/cli.md`). If you move a page, add its old path to
+`redirect_maps` so existing links keep working.
 
 ## Versioning & Releases
 

@@ -1,5 +1,5 @@
 ---
-title: "Profile a multi-stage pipeline"
+title: "Profile a pipeline"
 description: "Benchmark multi-stage workloads and find unexplained time between stages."
 ---
 

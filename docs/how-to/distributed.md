@@ -1,5 +1,5 @@
 ---
-title: "Distributed training model"
+title: "Model distributed training"
 description: "3D parallelism, interconnect rooflines and per-device memory sharding."
 ---
 

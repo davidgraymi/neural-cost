@@ -272,6 +272,7 @@ class GapAttribution:
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
     def component(self, name: str) -> GapComponent:
+        """Return the component called ``name``; raise ``KeyError`` if there is none."""
         for component in self.components:
             if component.name == name:
                 return component
@@ -306,6 +307,7 @@ class GapAttribution:
         )
 
     def render(self, width: int = 32) -> str:
+        """Return the attribution as a bar chart ``width`` characters wide, with notes."""
         lines = [
             f"Gap attribution — measured {self.measured_seconds * 1e3:.3f} ms, "
             f"{self.kernel_count} kernels"

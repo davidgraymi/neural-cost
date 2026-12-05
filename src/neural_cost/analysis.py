@@ -41,6 +41,8 @@ class LayerGapAnalysis:
 
 @dataclass(frozen=True, slots=True)
 class GapAnalysis:
+    """Measured runtime compared with its roofline lower bound (from ``analyze_gap``)."""
+
     lower_bound_seconds: float
     compute_bound_seconds: float
     bandwidth_bound_seconds: float
@@ -505,6 +507,7 @@ class SpeculativeDecodingAnalysis:
     acceptance_profile: tuple[float, ...] = ()
 
     def render(self) -> str:
+        """Return the speculative decoding analysis as a terminal-friendly report."""
         lines = [
             f"Speculative Decoding Analysis (gamma={self.gamma}, alpha={self.acceptance_rate:.1%})",
             f"  expected tokens/cycle: {self.expected_tokens_per_step:.2f}",
@@ -630,6 +633,7 @@ class MoEGapAnalysis:
     findings: tuple[str, ...]
 
     def render(self) -> str:
+        """Return the Mixture-of-Experts analysis as a terminal-friendly report."""
         lines = [
             f"MoE Gap Analysis ({'decode' if self.cost.is_decode else 'prefill'})",
             f"  total params: {self.cost.total_parameters:,} ({self.cost.parameter_bytes / 1e6:.1f} MB)",
@@ -724,6 +728,7 @@ class PagedAttentionGapAnalysis:
     findings: tuple[str, ...]
 
     def render(self) -> str:
+        """Return the PagedAttention analysis as a terminal-friendly report."""
         lines = [
             f"PagedAttention Gap Analysis (block_size={self.cost.block_size})",
             f"  unpaged contiguous memory: {self.unpaged_contiguous_bytes / 1e6:.2f} MB",
@@ -802,6 +807,7 @@ class ContinuousBatchGapAnalysis:
     findings: tuple[str, ...]
 
     def render(self) -> str:
+        """Return the batch iteration analysis as a terminal-friendly report."""
         lines = [
             f"Continuous Batch Iteration Analysis ({self.iteration.total_tokens} total tokens: {self.iteration.decode_tokens} decode, {self.iteration.prefill_tokens} prefill)",
             f"  arithmetic intensity: {self.iteration.arithmetic_intensity:.2f} FLOP/B (ridge point: {self.hardware.ridge_point:.1f} FLOP/B)",
@@ -882,6 +888,7 @@ class SSMGapAnalysis:
     findings: tuple[str, ...]
 
     def render(self) -> str:
+        """Return the state space model analysis as a terminal-friendly report."""
         phase = "decode" if self.cost.is_decode else "prefill"
         lines = [
             f"State Space Model Analysis ({phase}, B={self.cost.batch_size}, L={self.cost.seq_len}, D={self.cost.embed_dim}, N={self.cost.state_dim})",
@@ -985,6 +992,7 @@ class DistributedGapAnalysis:
     findings: tuple[str, ...]
 
     def render(self) -> str:
+        """Return the distributed roofline analysis as a terminal-friendly report."""
         phase = "training" if self.cost.is_training else "inference"
         lines = [
             f"Distributed 3D Parallelism Roofline ({phase}, {self.topology.total_devices}x {self.topology.device.name})",
@@ -1142,6 +1150,7 @@ class KernelLaunchAnalysis:
     findings: tuple[str, ...]
 
     def render(self) -> str:
+        """Return the kernel launch analysis as a terminal-friendly report."""
         lines = [
             f"Kernel Launch Floor Analysis ({self.num_kernels} micro-kernels, overhead: {self.launch_overhead_seconds * 1e6:.1f} µs/launch)",
             f"  dispatch floor: {self.total_launch_floor_seconds * 1e3:.3f} ms CPU host submission latency",

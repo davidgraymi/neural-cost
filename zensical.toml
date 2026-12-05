@@ -29,26 +29,29 @@ nav = [
     "tutorials/getting-started.md",
   ] },
   { "How-to guides" = [
+    "how-to/installation.md",
+    "how-to/portable-operations.md",
     "how-to/hardware.md",
-    "how-to/huggingface.md",
-    "how-to/memory.md",
     "how-to/attribution.md",
     "how-to/cross-framework.md",
+    "how-to/memory.md",
     "how-to/pipelines.md",
+    "how-to/llm-serving.md",
+    "how-to/distributed.md",
+    "how-to/huggingface.md",
     "how-to/benchmarks.md",
     "how-to/agent-skill.md",
+    "how-to/contributing.md",
   ] },
   { "Reference" = [
     "reference/cli.md",
+    "reference/operations.md",
     "reference/adapters.md",
   ] },
   { "Explanation" = [
     "explanation/concepts.md",
     "explanation/validation.md",
-    "explanation/llm-serving.md",
-    "explanation/distributed.md",
   ] },
-  { "Contributing" = "contributing.md" },
 ]
 
 [project.theme]
@@ -99,21 +102,25 @@ link = "https://pypi.org/project/neural-cost/"
 
 # Pages used to live at /neural-cost/docs/<page>/; keep those links working.
 [project.plugins.redirects.redirect_maps]
+"adapters.md" = "reference/adapters.md"
+"agent-skill.md" = "how-to/agent-skill.md"
+"attribution.md" = "how-to/attribution.md"
+"benchmarks.md" = "how-to/benchmarks.md"
+"cli.md" = "reference/cli.md"
+"concepts.md" = "explanation/concepts.md"
+"contributing.md" = "how-to/contributing.md"
+"cross-framework.md" = "how-to/cross-framework.md"
+"distributed.md" = "how-to/distributed.md"
 "getting-started.md" = "tutorials/getting-started.md"
 "hardware.md" = "how-to/hardware.md"
 "huggingface.md" = "how-to/huggingface.md"
+"installation.md" = "how-to/installation.md"
+"llm-serving.md" = "how-to/llm-serving.md"
 "memory.md" = "how-to/memory.md"
-"attribution.md" = "how-to/attribution.md"
-"cross-framework.md" = "how-to/cross-framework.md"
+"operations.md" = "reference/operations.md"
 "pipelines.md" = "how-to/pipelines.md"
-"benchmarks.md" = "how-to/benchmarks.md"
-"agent-skill.md" = "how-to/agent-skill.md"
-"cli.md" = "reference/cli.md"
-"adapters.md" = "reference/adapters.md"
-"concepts.md" = "explanation/concepts.md"
+"portable-operations.md" = "how-to/portable-operations.md"
 "validation.md" = "explanation/validation.md"
-"llm-serving.md" = "explanation/llm-serving.md"
-"distributed.md" = "explanation/distributed.md"
 
 [project.markdown_extensions]
 abbr = {}

@@ -280,13 +280,16 @@ class CostModel:
 
     @property
     def effective_flops(self) -> float:
+        """Fitted FLOP/s; infinite when the per-FLOP cost is zero."""
         return 1.0 / self.seconds_per_flop if self.seconds_per_flop > 0 else float("inf")
 
     @property
     def effective_bandwidth(self) -> float:
+        """Fitted bytes/s; infinite when the per-byte cost is zero."""
         return 1.0 / self.seconds_per_byte if self.seconds_per_byte > 0 else float("inf")
 
     def predict(self, flops: float, nbytes: float, kernels: float) -> float:
+        """Predict seconds from FLOPs, bytes moved and kernel count."""
         return (
             self.call_overhead_seconds
             + kernels * self.dispatch_seconds
@@ -295,6 +298,7 @@ class CostModel:
         )
 
     def predict_case(self, case: ValidationCase) -> float:
+        """Predict seconds for one validation case."""
         return self.predict(case.flops, case.bytes, case.kernels)
 
     def to_calibration(self, hardware: HardwareSpec) -> HardwareCalibration:
@@ -382,15 +386,19 @@ class ValidationReport:
     replay_rank_correlation: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the report as nested dicts and lists."""
         return asdict(self)
 
     def to_json(self, **kwargs: Any) -> str:
+        """Serialise the report to JSON; non-finite numbers become ``null``."""
+
         def default(value: Any) -> Any:
             return None if isinstance(value, float) and not math.isfinite(value) else str(value)
 
         return json.dumps(self.to_dict(), default=default, **kwargs)
 
     def render(self) -> str:
+        """Return the validation scores as a terminal-friendly report."""
         lines = [f"Validation: {self.title} ({len(self.cases)} workloads, {self.hardware})"]
         lines.append(
             f"  lower bound: {self.bound_violations} violations; tightness median "
@@ -426,6 +434,7 @@ class ValidationReport:
         return "\n".join(lines)
 
     def to_markdown(self) -> str:
+        """Return the validation scores as Markdown."""
         lines = [
             f"### {self.title}",
             "",

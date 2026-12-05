@@ -1,5 +1,5 @@
 ---
-title: "Attribute the gap to its causes"
+title: "Attribute the gap"
 description: "Split measured runtime into ordered physical components that sum to the median."
 ---
 

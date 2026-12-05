@@ -23,32 +23,32 @@ The docs are split by what you need right now:
 
     New to neural-cost? Start here and run your first gap analysis.
 
-    [Getting started](tutorials/getting-started.md)
+    [Your first gap analysis](tutorials/getting-started.md)
 
 -   **How-to guides**
 
     ---
 
-    Steps for one task: detect your hardware, profile a Hugging Face model or a
-    pipeline, attribute the gap, or run the benchmarks.
+    Steps for one task: install for your framework, detect your hardware,
+    attribute the gap, model LLM serving or distributed training, or run the
+    benchmarks.
 
-    [Detect or measure your hardware](how-to/hardware.md)
+    [Install neural-cost](how-to/installation.md)
 
 -   **Reference**
 
     ---
 
-    What each command and adapter does, option by option.
+    What each command, operation kind and adapter does.
 
-    [CLI](reference/cli.md) · [Framework adapters](reference/adapters.md)
+    [CLI](reference/cli.md) · [Operations](reference/operations.md) · [Adapters](reference/adapters.md)
 
 -   **Explanation**
 
     ---
 
-    How neural-cost models a workload, how accurate it is, and the analytical
-    models for LLM serving and distributed training.
+    How neural-cost models a workload, and how accurate it is.
 
-    [How neural-cost works](explanation/concepts.md)
+    [Concepts](explanation/concepts.md) · [Validation](explanation/validation.md)
 
 </div>

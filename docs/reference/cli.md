@@ -1,5 +1,5 @@
 ---
-title: "CLI"
+title: "CLI reference"
 description: "The neural-cost command-line tools: hardware, profile, benchmark, audit, llm, compare and distributed."
 ---
 

@@ -1,5 +1,5 @@
 ---
-title: "Detect or measure your hardware"
+title: "Detect or measure hardware"
 description: "Detect or measure peak FLOP/s and memory bandwidth for the device a workload runs on."
 ---
 

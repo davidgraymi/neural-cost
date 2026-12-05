@@ -261,6 +261,7 @@ class ActivationCheckpointingGapAnalysis:
     findings: tuple[str, ...]
 
     def render(self) -> str:
+        """Return the checkpointing analysis as a terminal-friendly report."""
         strat_name = self.estimate.strategy.value.upper()
         lines = [
             f"Activation Checkpointing Analysis (Strategy: {strat_name}, L={self.estimate.num_layers}, D={self.estimate.embed_dim}, S={self.estimate.seq_len})",

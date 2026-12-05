@@ -1,5 +1,5 @@
 ---
-title: "Profile a Hugging Face model"
+title: "Profile Hugging Face models"
 description: "Profile open-weight models from their config and export SVG roofline charts."
 ---
 
