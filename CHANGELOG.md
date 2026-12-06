@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The file is maintained 
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/); do not edit it by hand.
 
+## [0.22.2](https://github.com/davidgraymi/neural-cost/compare/v0.22.1...v0.22.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* count parameters used outside known layers in the PyTorch FX and TensorFlow adapters ([#176](https://github.com/davidgraymi/neural-cost/issues/176)) ([0f67605](https://github.com/davidgraymi/neural-cost/commit/0f67605e07e00ed823d9ad0612d30c9419de7c3f)), closes [#153](https://github.com/davidgraymi/neural-cost/issues/153)
+* count the model weights in PyTorch CPU peak memory when the benchmarked function is a closure ([#175](https://github.com/davidgraymi/neural-cost/issues/175)) ([01f9fa9](https://github.com/davidgraymi/neural-cost/commit/01f9fa9ab88266894e365ceff0c733d7351d2ac3)), closes [#150](https://github.com/davidgraymi/neural-cost/issues/150)
+* report MPS GPU time instead of profiler host time as device time ([#174](https://github.com/davidgraymi/neural-cost/issues/174)) ([b6dddcb](https://github.com/davidgraymi/neural-cost/commit/b6dddcb0645509fbaa43fda1fc0fad967ee459e9)), closes [#151](https://github.com/davidgraymi/neural-cost/issues/151)
+
 ## [0.22.1](https://github.com/davidgraymi/neural-cost/compare/v0.22.0...v0.22.1) (2026-12-06)
 
 
