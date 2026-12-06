@@ -129,10 +129,13 @@ def test_moe_validation():
         estimate_moe(1, 1, 8, 16, dtype_bytes=0)
 
 
-class TestParallelism:
-    base = {"total_parameters": 10**9, "batch_size": 8, "seq_len": 128}
-    base |= {"embed_dim": 1024, "num_layers": 4}
+PARALLELISM_ARGS = {"total_parameters": 10**9, "batch_size": 8, "seq_len": 128} | {
+    "embed_dim": 1024,
+    "num_layers": 4,
+}
 
+
+class TestParallelism:
     @pytest.mark.parametrize(
         ("kwargs", "message"),
         [
@@ -144,13 +147,13 @@ class TestParallelism:
     )
     def test_validation(self, kwargs, message):
         with pytest.raises(ValueError, match=message):
-            estimate_parallelism(**(self.base | kwargs))
+            estimate_parallelism(**(PARALLELISM_ARGS | kwargs))
 
     def test_zero2_and_cross_node_tensor_parallelism(self):
-        zero2 = estimate_parallelism(**self.base, dp_degree=4, dp_mode="zero2")
-        ddp = estimate_parallelism(**self.base, dp_degree=4, dp_mode="ddp")
+        zero2 = estimate_parallelism(**PARALLELISM_ARGS, dp_degree=4, dp_mode="zero2")
+        ddp = estimate_parallelism(**PARALLELISM_ARGS, dp_degree=4, dp_mode="ddp")
         assert 0 < zero2.dp_bytes_per_step < ddp.dp_bytes_per_step
-        wide = estimate_parallelism(**self.base, tp_degree=16, devices_per_node=8)
+        wide = estimate_parallelism(**PARALLELISM_ARGS, tp_degree=16, devices_per_node=8)
         assert wide.inter_node_comm_bytes >= wide.tp_bytes_per_step > 0
 
 

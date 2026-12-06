@@ -101,24 +101,28 @@ class TestSSM:
         assert "KV" not in analyze_ssm_gap(cost, FAST_COMPUTE).render()
 
 
+PARALLELISM_ARGS = {"total_parameters": 10**9, "batch_size": 8, "seq_len": 128} | {
+    "embed_dim": 1024,
+    "num_layers": 8,
+}
+
+
 class TestDistributed:
-    base = {"total_parameters": 10**9, "batch_size": 8, "seq_len": 128}
-    base |= {"embed_dim": 1024, "num_layers": 8}
     slow = InterconnectSpec("slow", bandwidth=1e3)
 
     def test_overlap_validation(self):
         topology = ClusterTopology(FAST_COMPUTE, devices_per_node=1)
         with pytest.raises(ValueError, match="overlap_efficiency"):
-            analyze_distributed_gap(estimate_parallelism(**self.base), topology, 1.5)
+            analyze_distributed_gap(estimate_parallelism(**PARALLELISM_ARGS), topology, 1.5)
 
     def test_pipeline_bubble(self):
         device = HardwareSpec("d", 1e12, 1e12)
-        cost = estimate_parallelism(**self.base, pp_degree=4, num_microbatches=1)
+        cost = estimate_parallelism(**PARALLELISM_ARGS, pp_degree=4, num_microbatches=1)
         analysis = analyze_distributed_gap(cost, ClusterTopology(device, devices_per_node=4))
         assert analysis.bottleneck == "pipeline_bubble"
 
     def test_inter_node_fabric(self):
-        cost = estimate_parallelism(**self.base, tp_degree=16, devices_per_node=8)
+        cost = estimate_parallelism(**PARALLELISM_ARGS, tp_degree=16, devices_per_node=8)
         topology = ClusterTopology(FAST_COMPUTE, num_nodes=2, inter_node=self.slow)
         analysis = analyze_distributed_gap(cost, topology)
         assert analysis.bottleneck == "network_inter_node"
@@ -127,7 +131,7 @@ class TestDistributed:
         assert "InfiniBand" in joined(default)
 
     def test_intra_node_fabric(self):
-        cost = estimate_parallelism(**self.base, tp_degree=8)
+        cost = estimate_parallelism(**PARALLELISM_ARGS, tp_degree=8)
         analysis = analyze_distributed_gap(
             cost, ClusterTopology(FAST_COMPUTE, intra_node=self.slow)
         )

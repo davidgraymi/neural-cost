@@ -359,16 +359,17 @@ class TensorFlowAdapter(FrameworkAdapter):
                     )
                 elif isinstance(_layer, tf.keras.layers.Embedding):
                     y = shape(output)
+                    # Keras 3 variables report their dtype as a string, Keras 2 as a tf.DType.
+                    table_bytes = tf.as_dtype(_layer.embeddings.dtype).size
                     captured.append(
                         Operation(
                             _layer.name,
                             "embedding",
                             (shape(inputs),),
                             y,
-                            _layer.embeddings.dtype.itemsize,
+                            table_bytes,
                             {
-                                "parameter_bytes": _parameter_count(_layer)
-                                * _layer.embeddings.dtype.itemsize,
+                                "parameter_bytes": _parameter_count(_layer) * table_bytes,
                                 "parameter_id": id(_layer.embeddings),
                             },
                         )
@@ -387,12 +388,8 @@ class TensorFlowAdapter(FrameworkAdapter):
                         gates = 1
                     x = shape(inputs)
                     units = _layer.units
-                    # inputs shape: (batch, timesteps, features) or (batch, features)
-                    if len(x) == 3:
-                        batch, timesteps, in_features = x
-                    else:
-                        batch, in_features = x[0], x[-1]
-                        timesteps = 1
+                    # Keras recurrent layers only accept (batch, timesteps, features).
+                    batch, timesteps, in_features = x
                     flat_batch = batch * timesteps
                     param_bytes = _parameter_count(_layer) * inputs.dtype.size
                     # Keras 3 stores weights on the inner cell; Keras 2 stores on the layer.
@@ -428,7 +425,7 @@ class TensorFlowAdapter(FrameworkAdapter):
                             hh_attrs,
                         )
                     )
-                elif isinstance(_layer, tf.keras.layers.MultiHeadAttention):
+                else:  # MultiHeadAttention, the last of the tracked layer types
                     # MultiHeadAttention call signature: call(query, value, key=None, ...)
                     # inputs here is the query tensor; capture as an attention operation.
                     query = inputs

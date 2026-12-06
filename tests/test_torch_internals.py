@@ -207,9 +207,7 @@ def test_tensor_lookup_in_nested_arguments():
 
 
 def test_cpu_allocation_high_water_without_memory_events():
-    trace = SimpleNamespace(
-        profiler=SimpleNamespace(kineto_results=SimpleNamespace(events=list))
-    )
+    trace = SimpleNamespace(profiler=SimpleNamespace(kineto_results=SimpleNamespace(events=list)))
     assert _torch_timing._cpu_allocation_high_water(trace) is None
 
 
