@@ -6,6 +6,6 @@
   },
   "homepage": "https://github.com/davidgraymi/neural-cost",
   "repository": "https://github.com/davidgraymi/neural-cost",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": ["performance", "roofline", "profiling", "jax", "pytorch", "tensorflow"]
 }
