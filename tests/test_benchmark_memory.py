@@ -2,6 +2,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from typing import Any
 
 # Ensure repo root is importable
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -307,3 +308,88 @@ def test_attribution_amortizes_call_overhead_for_batched_samples() -> None:
 
     assert dispatch(single) == pytest.approx(5e-6)
     assert dispatch(batched) == pytest.approx(0.5e-6)
+
+
+def test_torch_mps_device_time_is_gpu_time_not_profiler_host_time() -> None:
+    torch = pytest.importorskip("torch")
+    if not torch.backends.mps.is_available():
+        pytest.skip("MPS not available")
+    x = torch.randn(256, 256, device="mps")
+
+    def run(a: Any) -> Any:
+        return (a @ a).relu() @ a
+
+    # The profiler sees only host-side dispatch on MPS, so trace() has no device time.
+    assert TorchAdapter().trace(run, x, warmup=1, repeats=2).trace_device_time_seconds is None
+    # benchmark() keeps the GPU time from the torch.mps.Event pairs of the timed loop.
+    meas = TorchAdapter().benchmark(run, x, warmup=1, repeats=3, min_sample_seconds=None)
+    assert meas.trace_device_time_seconds is not None
+    assert 0 < meas.trace_device_time_seconds <= sum(meas.samples_seconds)
+
+
+_GLOBAL_MODEL: Any = None
+
+
+def test_torch_cpu_peak_includes_weights_of_a_closure_around_the_model() -> None:
+    torch = pytest.importorskip("torch")
+    import functools
+
+    global _GLOBAL_MODEL
+    model = torch.nn.Sequential(torch.nn.Linear(512, 512), torch.nn.Linear(512, 8)).eval()
+    param_bytes = sum(p.numel() * p.element_size() for p in model.parameters())
+    x = torch.randn(2, 512)
+    _GLOBAL_MODEL = model
+
+    def closure(a: Any) -> Any:
+        with torch.no_grad():
+            return model(a)
+
+    def uses_global(a: Any) -> Any:
+        return _GLOBAL_MODEL(a)
+
+    class Runner:
+        def __init__(self) -> None:
+            self.net = model
+
+        def __call__(self, a: Any) -> Any:
+            return self.net(a)
+
+        def run(self, a: Any) -> Any:
+            return self.net(a)
+
+    def apply(net: Any, a: Any) -> Any:
+        return net(a)
+
+    adapter = TorchAdapter()
+    for function in (
+        closure,
+        uses_global,
+        Runner(),
+        Runner().run,
+        functools.partial(apply, model),
+        lambda a: closure(a),
+    ):
+        peak = adapter.trace(function, x, warmup=1, repeats=2).peak_memory_bytes
+        assert peak is not None and peak >= param_bytes, function
+
+
+def test_torch_live_bytes_counts_optimizer_state_once() -> None:
+    torch = pytest.importorskip("torch")
+    from neural_cost.adapters._torch_timing import _live_bytes
+
+    model = torch.nn.Linear(64, 64)
+    optimizer = torch.optim.AdamW(model.parameters())
+    x = torch.randn(4, 64)
+
+    def step(a: Any) -> None:
+        optimizer.zero_grad()
+        model(a).sum().backward()
+        optimizer.step()
+
+    step(x)
+    param_bytes = sum(p.numel() * p.element_size() for p in model.parameters())
+    # Parameters, their gradients, two AdamW moments per parameter (plus scalar
+    # steps) and the input; parameters reached through both the model and the
+    # optimizer count once.
+    live = _live_bytes(torch, step, (x,), {})
+    assert 4 * param_bytes + x.nbytes <= live < 4 * param_bytes + x.nbytes + 1024

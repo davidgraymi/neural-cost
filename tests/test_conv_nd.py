@@ -145,7 +145,12 @@ def test_torch_fx_functional_convs():
         if op.kind == "conv"
     ]
     assert len(ops) == 2
-    assert ops[1].attrs == {"groups": 2, "transposed": True}
+    # The functional weight reaches the graph through get_attr and counts as a parameter.
+    assert ops[1].attrs["parameter_bytes"] == 8 * 2 * 2 * 4
+    assert {k: v for k, v in ops[1].attrs.items() if not k.startswith("parameter_")} == {
+        "groups": 2,
+        "transposed": True,
+    }
     assert ops[1].inputs[1] == (4, 4, 2)
     assert estimate_conv(ops[1]) == 2 * (2 * 8 * 16) * 2 * 2
 
