@@ -28,7 +28,9 @@ def _parameter_count(layer: Any) -> int:
     return sum(_parameter_count_of(weight) for weight in weights)
 
 
-def _weighted_layer_recorder(layer: Any, call: Any, captured: list[Operation], shape: Any) -> Any:
+def _record_weighted_layer(
+    layer: Any, captured: list[Operation], shape: Any, originals: list[tuple[Any, str, Any]]
+) -> None:
     """Wrap the ``call`` of a layer the adapter has no formula for, to record its weights.
 
     A custom layer such as a learned position embedding (``x + self.pos``) still
@@ -37,12 +39,21 @@ def _weighted_layer_recorder(layer: Any, call: Any, captured: list[Operation], s
     its input, which covers per-element layers (biases, scales, position
     embeddings, PReLU); otherwise as a custom op with no FLOPs, so it contributes
     its parameters and tensors but no compute.
+
+    Building an unbuilt layer makes Keras 3 run its ``call`` once more inside
+    ``compute_output_spec`` to infer the output shape. That pass is wrapped too, so
+    it is not recorded as a second operation.
+
+    The replaced attributes are appended to ``originals`` as ``(layer, name, value)``
+    for the caller to restore.
     """
+    call = layer.call
+    inferring = False
 
     def wrapped(inputs: Any, *args: Any, **kwargs: Any) -> Any:
         output = call(inputs, *args, **kwargs)
         weights = list(layer.weights)
-        if not weights or not hasattr(inputs, "shape") or not hasattr(output, "shape"):
+        if inferring or not weights or not hasattr(inputs, "shape") or not hasattr(output, "shape"):
             return output
         in_shape, out_shape = shape(inputs), shape(output)
         attrs: dict[str, Any] = {
@@ -60,7 +71,22 @@ def _weighted_layer_recorder(layer: Any, call: Any, captured: list[Operation], s
         )
         return output
 
-    return wrapped
+    originals.append((layer, "call", call))
+    layer.call = wrapped
+    compute_output_spec = getattr(layer, "compute_output_spec", None)
+    if compute_output_spec is None:  # Keras 2 infers shapes without it
+        return
+
+    def infer_output_spec(*args: Any, **kwargs: Any) -> Any:
+        nonlocal inferring
+        outer, inferring = inferring, True
+        try:
+            return compute_output_spec(*args, **kwargs)
+        finally:
+            inferring = outer
+
+    originals.append((layer, "compute_output_spec", compute_output_spec))
+    layer.compute_output_spec = infer_output_spec
 
 
 def _parameter_count_of(weight: Any) -> int:
@@ -221,7 +247,7 @@ class TensorFlowAdapter(FrameworkAdapter):
         except ImportError as error:  # pragma: no cover - optional package
             raise ImportError("Install neural-cost[tensorflow] to use TensorFlowAdapter") from error
         captured: list[Operation] = []
-        original_calls: list[tuple[Any, Any]] = []
+        originals: list[tuple[Any, str, Any]] = []
 
         def shape(tensor: Any) -> tuple[int, ...]:
             values = tuple(tensor.shape)
@@ -285,8 +311,7 @@ class TensorFlowAdapter(FrameworkAdapter):
         for layer in layers:
             if not isinstance(layer, tracked_types):
                 if not hasattr(layer, "layers") and (layer.weights or not layer.built):
-                    original_calls.append((layer, layer.call))
-                    layer.call = _weighted_layer_recorder(layer, layer.call, captured, shape)
+                    _record_weighted_layer(layer, captured, shape, originals)
                 continue
             previous_call = layer.call
 
@@ -514,13 +539,13 @@ class TensorFlowAdapter(FrameworkAdapter):
                     )
                 return output
 
-            original_calls.append((layer, previous_call))
+            originals.append((layer, "call", previous_call))
             layer.call = wrapped
         try:
             model(*example_inputs, training=False)
         finally:
-            for layer, previous_call in original_calls:
-                layer.call = previous_call
+            for layer, name, original in reversed(originals):
+                setattr(layer, name, original)
         return captured
 
     def benchmark(

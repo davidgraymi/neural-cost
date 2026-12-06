@@ -152,7 +152,7 @@ class _Weightless(layers.Layer):
 
 def test_untracked_custom_layers():
     model = tf.keras.Sequential([_Weightless(), _Weighted()])
-    model(tf.ones((2, 4)))  # built first: building calls custom layers once more
+    model(tf.ones((2, 4)))
     ops = TensorFlowAdapter().operations(model, (tf.ones((2, 4)),))
     (custom,) = ops
     assert custom.kind == "custom" and custom.attrs["flops"] == 0
@@ -162,3 +162,25 @@ def test_untracked_custom_layers():
 def test_unbuilt_custom_layer_without_weights_is_not_recorded():
     model = tf.keras.Sequential([_Weightless()])  # unbuilt, so its weights are not known yet
     assert TensorFlowAdapter().operations(model, (tf.ones((2, 4)),)) == []
+
+
+def test_weighted_layer_without_compute_output_spec_keeps_only_call_wrapped():
+    # Keras 2 layers have no ``compute_output_spec``, so only ``call`` is replaced.
+    layer = types.SimpleNamespace(call=lambda x: x, weights=[])
+    originals = []
+    tf_adapter._record_weighted_layer(layer, [], tuple, originals)
+    assert [name for _, name, _ in originals] == ["call"]
+
+
+def test_unbuilt_model_records_each_custom_layer_once():
+    # Building calls a custom layer once more on symbolic tensors (issue #192).
+    x = tf.ones((2, 4))
+    unbuilt = tf.keras.Sequential([layers.Dense(4), _Weighted()])
+    built = tf.keras.Sequential([layers.Dense(4), _Weighted()])
+    built(x)
+    expected = [(op.kind, op.attrs) for op in TensorFlowAdapter().operations(built, (x,))]
+    ops = TensorFlowAdapter().operations(unbuilt, (x,))
+    assert [op.kind for op in ops] == ["linear", "custom"]
+    assert [op.attrs.get("parameter_bytes") for op in ops] == [
+        attrs.get("parameter_bytes") for _, attrs in expected
+    ]
