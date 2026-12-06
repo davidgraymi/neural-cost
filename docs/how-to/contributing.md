@@ -71,7 +71,16 @@ pages by relative path (`../reference/cli.md`). If you move a page, add its old 
 CI runs every Python example in the docs and README, each page's blocks in order in one
 namespace, and checks that every `neural-cost` command parses. Write examples a reader
 can paste and run. If one can't run in CI (it needs a GPU or the network, or it's a
-fragment), put `<!-- test: skip (reason) -->` on the line above it.
+fragment), put `<!-- test: skip (reason) -->` on the line above it. If later blocks
+depend on it, add a hidden `<!-- test: run ... -->` comment with an offline stand-in,
+which CI runs in its place.
+
+Each tutorial has a Colab notebook in `examples/notebooks/`, generated from the
+tutorial page. After editing a tutorial, regenerate them:
+
+```bash
+python scripts/notebooks.py
+```
 
 The [Python API reference](../reference/api/index.md) is rendered from the docstrings,
 which use Google style (`Args:`, `Returns:`, `Raises:`, `Attributes:`); ruff enforces

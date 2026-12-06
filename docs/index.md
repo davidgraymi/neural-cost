@@ -21,9 +21,11 @@ The docs are split by what you need right now:
 
     ---
 
-    New to neural-cost? Start here and run your first gap analysis.
+    New to neural-cost? Start here. Each tutorial also runs as a Colab notebook.
 
-    [Your first gap analysis](tutorials/getting-started.md)
+    [Your first gap analysis](tutorials/getting-started.md) ·
+    [Estimate an LLM's decode speed](tutorials/llm-decode-roofline.md) ·
+    [Find where the time goes](tutorials/where-time-goes.md)
 
 -   **How-to guides**
 
