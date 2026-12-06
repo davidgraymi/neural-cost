@@ -367,11 +367,7 @@ def run_profile(args: argparse.Namespace) -> int:
 
         achieved_flops = flops / lower_bound_sec if lower_bound_sec > 0 else 0.0
         model_label = res.get("model_id") or args.arch.upper()
-        if hasattr(args, "batch_size"):
-            seq_info = f", s={args.seq_len}" if hasattr(args, "seq_len") else ""
-            label_text = f"{model_label} (b={args.batch_size}{seq_info})"
-        else:
-            label_text = model_label
+        label_text = f"{model_label} (b={args.batch_size}, s={args.seq_len})"
 
         point = RooflinePoint(
             arithmetic_intensity=ai,

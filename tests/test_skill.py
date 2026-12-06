@@ -56,3 +56,19 @@ def test_plugin_manifests():
     assert plugin["name"] == "neural-cost"
     assert marketplace["plugins"][0]["name"] == plugin["name"]
     assert marketplace["plugins"][0]["source"] == "./"
+
+
+def test_skill_sources(tmp_path, monkeypatch):
+    from neural_cost import skill
+
+    bundled = tmp_path / "pkg"
+    (bundled / "agent_skill").mkdir(parents=True)
+    (bundled / "agent_skill" / "SKILL.md").write_text("bundled", encoding="utf-8")
+    monkeypatch.setattr(skill.resources, "files", lambda package: bundled)
+    assert skill.skill_text() == "bundled"
+    assert skill.skill_body() == "bundled"  # no frontmatter: returned unchanged
+
+    monkeypatch.setattr(skill.resources, "files", lambda package: tmp_path / "empty")
+    monkeypatch.setattr(skill, "__file__", str(tmp_path / "a" / "b" / "skill.py"))
+    with pytest.raises(FileNotFoundError, match="not bundled"):
+        skill.skill_text()

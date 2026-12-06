@@ -5,7 +5,7 @@ from importlib.metadata import version as _version
 
 try:
     __version__ = _version("neural-cost")
-except PackageNotFoundError:  # imported from a source tree that was never installed
+except PackageNotFoundError:  # pragma: no cover - a source tree that was never installed
     __version__ = "0.0.0+unknown"
 
 from .adapters import available_adapters, get_adapter

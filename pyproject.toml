@@ -102,7 +102,7 @@ precision = 1
 # Measured with torch, JAX and TensorFlow installed (83% when added). Without a
 # framework its adapter is untested, so only enforce this on a full install.
 fail_under = 80
-exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "if __name__ == .__main__.:"]
 
 [tool.ruff]
 line-length = 100
