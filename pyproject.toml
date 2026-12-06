@@ -107,6 +107,8 @@ exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Generated from docs/tutorials/ by scripts/notebooks.py; the tutorial is the source.
+extend-exclude = ["examples/notebooks"]
 
 [tool.ruff.format]
 quote-style = "double"

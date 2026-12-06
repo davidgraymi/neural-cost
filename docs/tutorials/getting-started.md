@@ -10,6 +10,8 @@ It takes a few minutes.
 You need Python 3.11 or newer. The sample output comes from an Apple M1 CPU with
 PyTorch 2.15, so your times and hardware figures will differ.
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/davidgraymi/neural-cost/blob/main/examples/notebooks/getting-started.ipynb)
+
 ## 1. Install
 
 ```bash
@@ -115,6 +117,8 @@ timed runs, timing spread and coverage.
 
 ## Where to go next
 
-- [Attribute the gap](../how-to/attribution.md) to find out where the time goes.
+- [Estimate an LLM's decode speed](llm-decode-roofline.md) from its config, with no GPU.
+- [Find where the time goes](where-time-goes.md) in a model like this one.
+- [Attribute the gap](../how-to/attribution.md) lists every component of the breakdown.
 - [Detect or measure hardware](../how-to/hardware.md) for a GPU.
 - [Concepts](../explanation/concepts.md) explains why the bound is a lower bound.

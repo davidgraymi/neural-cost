@@ -27,6 +27,8 @@ nav = [
   { "Home" = "index.md" },
   { "Tutorials" = [
     "tutorials/getting-started.md",
+    "tutorials/llm-decode-roofline.md",
+    "tutorials/where-time-goes.md",
   ] },
   { "How-to guides" = [
     "how-to/installation.md",
