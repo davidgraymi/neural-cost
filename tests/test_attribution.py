@@ -159,3 +159,16 @@ def test_isolated_seconds_add_kernel_inefficiency_component():
     assert sum(c.seconds for c in with_replay.components) == pytest.approx(5e-3)
     with pytest.raises(ValueError):
         attribute_gap(ops, M(5e-3), HW, isolated_seconds=[1e-3, 1e-3])  # needs calibration
+
+
+def test_overexplained_render_and_argument_errors():
+    cal = HardwareCalibration(1e12, 1e11, dispatch_seconds=1.0)
+    attr = attribute_gap(_ops(), M(1e-2), HW, cal)
+    assert attr.overexplained and not attr.bound_violated
+    assert "negative residual" in attr.render()
+    with pytest.raises(KeyError):
+        attr.component("nope")
+    with pytest.raises(ValueError, match="non-negative"):
+        attribute_gap(_ops(), M(1e-2), HW, kernel_count=-1)
+    with pytest.raises(ValueError, match="align"):
+        attribute_gap(_ops(), M(1e-2), HW, cal, isolated_seconds=[1e-3])

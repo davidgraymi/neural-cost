@@ -294,19 +294,7 @@ class TorchAdapter(FrameworkAdapter):
                             },
                         )
                     )
-                elif (
-                    isinstance(
-                        module,
-                        (
-                            torch.nn.LayerNorm,
-                            torch.nn.BatchNorm1d,
-                            torch.nn.BatchNorm2d,
-                            torch.nn.BatchNorm3d,
-                        ),
-                    )
-                    or (hasattr(torch.nn, "RMSNorm") and isinstance(module, torch.nn.RMSNorm))
-                    or module.__class__.__name__ == "RMSNorm"
-                ):
+                else:  # LayerNorm, BatchNorm or RMSNorm: the rest of the tracked modules
                     if not isinstance(output, torch.Tensor):
                         return
                     if (
@@ -362,11 +350,9 @@ class TorchAdapter(FrameworkAdapter):
             mha_depth[0] += 1
             key = args[1] if len(args) > 1 else kwargs.get("key")
             kv_len = None
-            if isinstance(key, torch.Tensor):
-                if key.dim() >= 3:
-                    kv_len = key.shape[1] if getattr(module, "batch_first", False) else key.shape[0]
-                elif key.dim() == 2:
-                    kv_len = key.shape[0]
+            if isinstance(key, torch.Tensor) and key.dim() >= 2:  # (S, E) when unbatched
+                batch_first = key.dim() >= 3 and getattr(module, "batch_first", False)
+                kv_len = key.shape[1] if batch_first else key.shape[0]
             is_causal = args[7] if len(args) > 7 else kwargs.get("is_causal", False)
             mha_calls[id(module)] = (kv_len, bool(is_causal))
 
@@ -494,7 +480,8 @@ class TorchAdapter(FrameworkAdapter):
         class _Calls(TorchFunctionMode):
             def __torch_function__(self, func, types, args=(), kwargs=None):
                 call_state["depth"] += 1
-                if call_state["depth"] == 1:
+                # The mode is disabled inside its own handler, so calls do not nest here.
+                if call_state["depth"] == 1:  # pragma: no branch
                     call_state["fresh"] = True
                 try:
                     return func(*args, **(kwargs or {}))
