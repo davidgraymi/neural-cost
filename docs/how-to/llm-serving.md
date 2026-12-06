@@ -3,9 +3,12 @@ title: "Model LLM serving costs"
 description: "Analytical cost models for MoE, speculative decoding, PagedAttention, continuous batching and SSMs."
 ---
 
-`neural-cost` provides specialized theoretical models for modern LLM serving paradigms:
+neural-cost has analytical cost models for the techniques that dominate LLM serving.
+Each estimates a cost from the model's dimensions and compares it with your hardware's
+roofline. None needs a GPU or an ML framework. These models are not yet validated
+against measured serving systems (see [Concepts](../explanation/concepts.md#current-scope)).
 
-## MoE Sparse Routing & Memory Thrashing
+## Estimate a Mixture-of-Experts decode step
 
 Sparse MoE architectures (e.g. Mixtral, DeepSeek) activate only *k* of *E* experts per token. While compute scales with *k*, token-by-token autoregressive decoding requires loading unique experts from DRAM into registers/SRAM, producing severe memory-bandwidth pressure at small batch sizes:
 
@@ -32,7 +35,7 @@ gap = analyze_moe_gap(est, hardware)
 print(gap.render())
 ```
 
-## Speculative Decoding Breakeven Analysis
+## Find the speculative decoding breakeven
 
 Speculative decoding pairs a fast draft model with a parallel target model verification step. `neural-cost` computes the analytical breakeven acceptance rate (α*) required to achieve wall-clock speedup on target hardware:
 
@@ -75,7 +78,7 @@ analysis = analyze_speculative_decoding(
 # analysis.acceptance_rate is the i.i.d. alpha with the same expected tokens/cycle
 ```
 
-## PagedAttention & KV Cache Memory Modeling
+## Size a paged KV cache
 
 PagedAttention (vLLM) allocates non-contiguous fixed-size blocks (e.g. 16 tokens) to eliminate external fragmentation and over-reservation. `neural-cost` models exact block allocation, compulsory vs wasted fragmentation bytes, prefix cache sharing, and concurrency capacity multipliers:
 
@@ -101,7 +104,7 @@ print(gap.render())
 # Reports VRAM saved vs contiguous max reservation, fragmentation ratio, and concurrency gain
 ```
 
-## Continuous Batching Iteration Cost Simulator
+## Cost a continuous batching iteration
 
 Modern serving engines (vLLM, TGI, TensorRT-LLM) use iteration-level scheduling (continuous/in-flight batching) mixing memory-bound autoregressive decodes and compute-heavy chunked prefills in the same step. `neural-cost` simulates the unified arithmetic intensity and lower-bound execution time across model weights and KV caches:
 
@@ -130,7 +133,7 @@ print(gap.render())
 # Identifies compute vs memory bottleneck and optimal prefill chunk sizing to reach the roofline ridge
 ```
 
-## State Space Models (Mamba / S6 / SSD) & Linear Attention
+## Estimate a state space model
 
 State Space Models replace the quadratic O(L²) attention mechanism and linear-growth O(L) KV cache with a fixed-size O(1) hidden recurrent state (h<sub>t</sub> ∈ ℝ<sup>B×D<sub>in</sub>×N</sup>).
 
@@ -161,3 +164,29 @@ gap = analyze_ssm_gap(est, hardware)
 print(gap.render())
 # Reports constant-memory decode lower bound and throughput advantage over Transformer KV cache retrieval
 ```
+
+## From the command line
+
+`neural-cost llm` runs the same models, plus quantization, kernel-launch and activation
+checkpointing calculators:
+
+```bash
+neural-cost llm moe --batch-size 1 --num-experts 8 --top-k 2 --decode
+neural-cost llm speculative --gamma 4 --acceptance-rate 0.75
+neural-cost llm paged --batch-size 32 --context-len 2048 --block-size 16
+neural-cost llm continuous --decode-streams 64 --prefill-tokens 512
+neural-cost llm ssm --batch-size 1 --seq-len 32768 --embed-dim 4096 --num-layers 32 --decode
+
+# Dequantization cost of sub-byte weights (AWQ, GPTQ, FP8, NVFP4):
+neural-cost llm quant --batch-size 1 --in-features 4096 --out-features 4096 --quantization w4a16_awq
+
+# Kernel-launch floor, and the speedup from CUDA Graphs or torch.compile:
+neural-cost llm launch-floor --num-kernels 640 --arithmetic-floor-ms 0.5 \
+    --launch-overhead-us 5.0 --measured-latency-ms 3.5
+
+# Memory saved and FLOPs added by activation checkpointing:
+neural-cost llm checkpointing --strategy selective --batch-size 4 --seq-len 4096 \
+    --embed-dim 4096 --vram-gb 80.0
+```
+
+Every option is listed in the [CLI reference](../reference/cli.md#neural-cost-llm).

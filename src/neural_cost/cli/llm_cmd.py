@@ -57,13 +57,25 @@ def register_llm_parser(subparsers: argparse._SubParsersAction[argparse.Argument
     )
     moe_p.add_argument("--num-experts", "-e", type=int, default=8, help="Total experts.")
     moe_p.add_argument("--top-k", "-k", type=int, default=2, help="Active experts per token.")
-    moe_p.add_argument("--expert-type", choices=["swiglu", "mlp"], default="swiglu")
+    moe_p.add_argument(
+        "--expert-type",
+        choices=["swiglu", "mlp"],
+        default="swiglu",
+        help="Expert feed-forward block: gated SwiGLU or a plain two-layer MLP.",
+    )
     moe_p.add_argument(
         "--decode", action="store_true", default=True, help="Autoregressive decode step."
     )
-    moe_p.add_argument("--peak-flops", type=float, default=None)
-    moe_p.add_argument("--memory-bandwidth", type=float, default=None)
-    moe_p.add_argument("--json", action="store_true")
+    moe_p.add_argument(
+        "--peak-flops", type=float, default=None, help="Peak FLOP/s; detected if omitted."
+    )
+    moe_p.add_argument(
+        "--memory-bandwidth",
+        type=float,
+        default=None,
+        help="Memory bandwidth in bytes/s; detected if omitted.",
+    )
+    moe_p.add_argument("--json", action="store_true", help="Print the result as JSON.")
     moe_p.set_defaults(func=run_moe)
 
     # Subcommand: speculative
@@ -106,9 +118,16 @@ def register_llm_parser(subparsers: argparse._SubParsersAction[argparse.Argument
         default=140e9,
         help="Target model single-token DRAM bytes.",
     )
-    spec_p.add_argument("--peak-flops", type=float, default=None)
-    spec_p.add_argument("--memory-bandwidth", type=float, default=None)
-    spec_p.add_argument("--json", action="store_true")
+    spec_p.add_argument(
+        "--peak-flops", type=float, default=None, help="Peak FLOP/s; detected if omitted."
+    )
+    spec_p.add_argument(
+        "--memory-bandwidth",
+        type=float,
+        default=None,
+        help="Memory bandwidth in bytes/s; detected if omitted.",
+    )
+    spec_p.add_argument("--json", action="store_true", help="Print the result as JSON.")
     spec_p.set_defaults(func=run_speculative)
 
     # Subcommand: paged
@@ -135,7 +154,7 @@ def register_llm_parser(subparsers: argparse._SubParsersAction[argparse.Argument
     paged_p.add_argument(
         "--shared-prefix-tokens", type=int, default=128, help="Shared prompt prefix tokens."
     )
-    paged_p.add_argument("--json", action="store_true")
+    paged_p.add_argument("--json", action="store_true", help="Print the result as JSON.")
     paged_p.set_defaults(func=run_paged)
 
     # Subcommand: continuous
@@ -158,9 +177,16 @@ def register_llm_parser(subparsers: argparse._SubParsersAction[argparse.Argument
     cb_p.add_argument("--num-heads", type=int, default=32, help="Query heads.")
     cb_p.add_argument("--num-kv-heads", type=int, default=8, help="KV heads.")
     cb_p.add_argument("--num-layers", "-l", type=int, default=32, help="Number of layers.")
-    cb_p.add_argument("--peak-flops", type=float, default=None)
-    cb_p.add_argument("--memory-bandwidth", type=float, default=None)
-    cb_p.add_argument("--json", action="store_true")
+    cb_p.add_argument(
+        "--peak-flops", type=float, default=None, help="Peak FLOP/s; detected if omitted."
+    )
+    cb_p.add_argument(
+        "--memory-bandwidth",
+        type=float,
+        default=None,
+        help="Memory bandwidth in bytes/s; detected if omitted.",
+    )
+    cb_p.add_argument("--json", action="store_true", help="Print the result as JSON.")
     cb_p.set_defaults(func=run_continuous)
 
     # Subcommand: ssm
@@ -204,9 +230,16 @@ def register_llm_parser(subparsers: argparse._SubParsersAction[argparse.Argument
         action="store_true",
         help="Profile token-by-token autoregressive recurrent decode.",
     )
-    ssm_p.add_argument("--peak-flops", type=float, default=None)
-    ssm_p.add_argument("--memory-bandwidth", type=float, default=None)
-    ssm_p.add_argument("--json", action="store_true")
+    ssm_p.add_argument(
+        "--peak-flops", type=float, default=None, help="Peak FLOP/s; detected if omitted."
+    )
+    ssm_p.add_argument(
+        "--memory-bandwidth",
+        type=float,
+        default=None,
+        help="Memory bandwidth in bytes/s; detected if omitted.",
+    )
+    ssm_p.add_argument("--json", action="store_true", help="Print the result as JSON.")
     ssm_p.set_defaults(func=run_ssm)
 
     # Subcommand: quant
@@ -230,9 +263,16 @@ def register_llm_parser(subparsers: argparse._SubParsersAction[argparse.Argument
         choices=["w4a16_awq", "w4a16_gptq", "w8a16", "w8a8_fp8", "w8a8_int8", "w4a4_fp4"],
         help="Quantization scheme / preset (default: w4a16_awq).",
     )
-    quant_p.add_argument("--peak-flops", type=float, default=None)
-    quant_p.add_argument("--memory-bandwidth", type=float, default=None)
-    quant_p.add_argument("--json", action="store_true")
+    quant_p.add_argument(
+        "--peak-flops", type=float, default=None, help="Peak FLOP/s; detected if omitted."
+    )
+    quant_p.add_argument(
+        "--memory-bandwidth",
+        type=float,
+        default=None,
+        help="Memory bandwidth in bytes/s; detected if omitted.",
+    )
+    quant_p.add_argument("--json", action="store_true", help="Print the result as JSON.")
     quant_p.set_defaults(func=run_quant)
 
     # Subcommand: launch-floor
@@ -266,7 +306,7 @@ def register_llm_parser(subparsers: argparse._SubParsersAction[argparse.Argument
         default=None,
         help="Optional measured wall-clock step latency in ms.",
     )
-    launch_p.add_argument("--json", action="store_true")
+    launch_p.add_argument("--json", action="store_true", help="Print the result as JSON.")
     launch_p.set_defaults(func=run_launch_floor)
 
     # Subcommand: checkpointing
@@ -297,9 +337,16 @@ def register_llm_parser(subparsers: argparse._SubParsersAction[argparse.Argument
     ckpt_p.add_argument(
         "--vram-gb", type=float, default=80.0, help="Device VRAM capacity in GB (default: 80 GB)."
     )
-    ckpt_p.add_argument("--peak-flops", type=float, default=None)
-    ckpt_p.add_argument("--memory-bandwidth", type=float, default=None)
-    ckpt_p.add_argument("--json", action="store_true")
+    ckpt_p.add_argument(
+        "--peak-flops", type=float, default=None, help="Peak FLOP/s; detected if omitted."
+    )
+    ckpt_p.add_argument(
+        "--memory-bandwidth",
+        type=float,
+        default=None,
+        help="Memory bandwidth in bytes/s; detected if omitted.",
+    )
+    ckpt_p.add_argument("--json", action="store_true", help="Print the result as JSON.")
     ckpt_p.set_defaults(func=run_checkpointing)
 
 

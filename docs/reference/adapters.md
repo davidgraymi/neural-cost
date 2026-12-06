@@ -1,7 +1,14 @@
 ---
 title: "Framework adapters"
-description: "PyTorch, JAX and TensorFlow adapters, coverage reporting and per-operation breakdowns."
+description: "What each adapter captures, its options, and the fields of a measurement."
 ---
+
+An adapter turns a model or function into portable `Operation` records and times it.
+All adapters are optional imports, each needing its framework's extra:
+
+```python
+from neural_cost.adapters import JaxAdapter, TensorFlowAdapter, TorchAdapter
+```
 
 ```python
 import torch
@@ -14,77 +21,57 @@ estimate = estimate_model(model, inputs, TorchAdapter())
 measurement = TorchAdapter().benchmark(model, *inputs)
 ```
 
-`TorchAdapter` captures `Linear`, 1-D to 3-D (transposed) convolution and pooling,
-`Embedding`, `RNN`, `GRU`, `LSTM`, `MultiheadAttention`, `LayerNorm`, and
-`BatchNorm` modules via forward hooks and
-synchronizes CUDA and MPS benchmarks.  `benchmark` always times a loop with
-no profiler attached, then (unless `use_profiler=False`) runs a separate
-`torch.profiler` pass for event counts, per-op self time and CPU peak memory.
-CUDA reports allocator peak, current and reserved bytes.  MPS reports GPU time
-from `torch.mps.Event` pairs; it has no peak counter, so its peak is sampled
-with `torch.mps.current_allocated_memory()` after every op of one extra, untimed
-call (a compiled function runs eagerly there, so its figure is the eager peak),
-and its reserved memory is the largest `driver_allocated_memory()` seen while
-timing.
-`TensorFlowAdapter` captures the equivalent Keras layers, waits for every
-device after each benchmark call (`tf.test.experimental.sync_devices`), and
-returns peak and current allocator bytes for the GPU holding the inputs.
-TensorFlow's default CPU allocator keeps no statistics, so CPU measurements
-have a peak only when the process starts with `TF_CPU_ALLOCATOR_USE_BFC=true`,
-which switches the CPU to the BFC allocator the GPU uses.  That allocator can
-also change CPU timings (MobileNetV2 ran about 15% faster under it on an Apple M3).
-On accelerators, `JaxAdapter` and `TensorFlowAdapter` then run a separate pass
-under `jax.profiler` / `tf.profiler` and report `trace_device_time_seconds`:
-the time each device had a kernel running, with overlapping streams merged
-and idle gaps excluded (`trace_device_time=False` skips the pass).  CPU runs
-have no device timeline, so the field stays `None` there.  `JaxAdapter` traces `dot_general`,
-`conv_general_dilated`, elementwise, comparison and reduction primitives, and
-indexing primitives (`gather`, `scatter*`, `dynamic_slice`,
-`dynamic_update_slice`), and waits for asynchronous device work during
-benchmarks.  It counts traffic at the granularity of the PyTorch and TensorFlow
-adapters, the way XLA's loop fusion runs it: a chain of elementwise primitives
-connected by dataflow (LayerNorm, GELU, softmax) becomes one `elementwise`
-operation (`attrs["fused_ops"]`) that reads each outside input once and writes
-one result, a bias `add` after a matmul or convolution is folded into it, and
-`q·kᵀ → softmax → ·v` with no parameter operands becomes one `attention`
-operation.  Fusion never crosses a `scan`, `while` or `cond`, and a chain is
-cut after any value read elsewhere.  `JaxAdapter(fuse_elementwise=False)`
-keeps one operation per primitive.  Its peak memory is the allocator peak when the warmup or timed
-calls raised it (GPU, TPU, jax-mps), otherwise (and on CPU) the peak of XLA's
-compiled memory plan for jitted functions; reserved memory is the allocator
-pool, never its capacity limit.  Counters a backend reports as -1 are treated
-as unknown.  The CPU backend has no allocator statistics, so an eager (not
-jitted) function on the CPU has no peak: compiling it to read XLA's plan would
-fuse away the intermediates eager mode keeps, and the process's resident set
-size cannot see memory the allocator reuses after warmup.
+How the adapters time a run and read peak memory on each backend is explained in
+[How runtime and memory are measured](../explanation/measurement.md). The operation
+kinds they emit are listed in [Operations and captured layers](operations.md).
 
-Every `Measurement` also reports `min_seconds` and `relative_spread` (the
-interquartile range of the samples divided by the median).  When the spread
-exceeds 10 %, `measurement.noise_warning()` returns a message and
-`analyze_gap` adds it to the findings, because a noisy median makes any
-efficiency figure unreliable.
+## Common methods
 
-Each sample normally times one call plus a wait for the device: the latency
-of a single invocation.  For short kernels that wait dominates (about 280 µs
-per call on Apple MPS for a 6 µs kernel), so every adapter also measures
-`sync_overhead_seconds` (one synchronised call minus the per-call time of
-back-to-back calls).  When it exceeds 10 % of the median,
-`sync_overhead_warning()` fires and joins the `analyze_gap` findings.  Pass
-`min_sample_seconds=1e-3` to `benchmark()` (or `--min-sample-ms 1` to
-`neural-cost benchmark`) to time back-to-back calls until each sample lasts
-at least that long; samples are divided by `calls_per_sample`, which
-`attribute_gap` uses to amortize the per-call sync in its dispatch term.
+| Method | Returns |
+|---|---|
+| `operations(model, example_inputs)` | A list of `Operation` records. Afterwards, `adapter.coverage` holds a `Coverage` (PyTorch and JAX). |
+| `benchmark(function, *args, warmup=3, repeats=10, min_sample_seconds=None)` | A `Measurement`. With `min_sample_seconds`, each sample times back-to-back calls until it lasts at least that long. |
 
-All adapters are optional imports:
+## `TorchAdapter`
 
-```python
-from neural_cost.adapters import JaxAdapter, TensorFlowAdapter, TorchAdapter
-```
+`TorchAdapter(use_profiler=True)`
 
-`JaxAdapter` recurses into `scan` (scaled by its static length), `cond` (most
-expensive branch) and `while_loop`.  A counted `while i < N` loop with literal
-bounds is inferred; for data-dependent loops (tree search, environment
-rollouts) supply the trip count:
+Captures `Linear`, 1-D to 3-D (transposed) convolution and pooling, `Embedding`,
+`RNN`, `GRU`, `LSTM`, `MultiheadAttention`, `LayerNorm` and `BatchNorm` modules through
+forward hooks. With `use_profiler=False`, `benchmark` skips the extra
+`torch.profiler` pass that collects event counts, per-op self time and CPU peak memory.
+
+It also has `calibrate(device)` (size-dependent throughput curves, dispatch and sync
+latency), `trace_kernels(model, inputs)` (every ATen kernel, including uncaptured ones),
+`count_kernels`, `replay(ops, device)` (each operation timed alone at its exact shape)
+and `trace`. [Attribute the gap](../how-to/attribution.md) shows them together.
+
+## `TensorFlowAdapter`
+
+`TensorFlowAdapter(trace_device_time=True)`
+
+Captures the equivalent Keras layers. On accelerators, `trace_device_time=True` adds a
+`tf.profiler` pass that fills `trace_device_time_seconds`.
+
+## `JaxAdapter`
+
+`JaxAdapter(parameter_argnums=None, *, trip_counts=None, default_trip_count=None, trace_device_time=True, fuse_elementwise=True)`
+
+Traces `dot_general`, `conv_general_dilated`, elementwise, comparison and reduction
+primitives, and indexing primitives (`gather`, `scatter*`, `dynamic_slice`,
+`dynamic_update_slice`). Reductions count one FLOP per input element, and group and
+layer norms lowered to reductions plus elementwise operations are traced in full.
+
+| Option | Effect |
+|---|---|
+| `parameter_argnums` | Positional arguments that hold weights, for example `(0,)` for a Flax `apply`. Closed-over arrays are always treated as parameters. |
+| `fuse_elementwise` | `True` merges elementwise chains, folds bias adds and collapses attention, to count traffic like the other adapters. `False` keeps one operation per primitive. |
+| `trip_counts`, `default_trip_count` | Trip counts for `while_loop`s whose bounds aren't literals: `trip_counts[k]` for the `k`-th while loop in trace order, else `default_trip_count`. |
+| `trace_device_time` | On accelerators, add a `jax.profiler` pass that fills `trace_device_time_seconds`. |
+
+It recurses into `scan` (scaled by its static length), `cond` (most expensive branch)
+and `while_loop`. A counted `while i < N` loop with literal bounds is inferred; for
+data-dependent loops (tree search, environment rollouts) supply the trip count:
 
 ```python
 adapter = JaxAdapter(trip_counts={0: 16}, default_trip_count=8)
@@ -92,7 +79,30 @@ ops = adapter.operations(search_fn, (obs, params))
 adapter.while_trip_counts  # [(16, "user"), (8, "default"), ...] in trace order
 ```
 
-### Coverage: how much of the workload the roofline describes
+It also has `hardware()` and `calibrate(device)`; see
+[Detect or measure hardware](../how-to/hardware.md#score-against-achievable-peaks-with-jax).
+
+## `Measurement` fields
+
+| Field | Meaning |
+|---|---|
+| `median_seconds` | Median of the timed samples |
+| `samples_seconds` | Every timed sample |
+| `min_seconds` | Fastest sample |
+| `relative_spread` | Interquartile range of the samples divided by the median |
+| `calls_per_sample` | Calls timed back to back in each sample (1 unless `min_sample_seconds` is set) |
+| `sync_overhead_seconds` | One synchronized call minus the per-call time of back-to-back calls |
+| `sync_overhead_ratio` | Sync overhead left in each per-call sample (`sync_overhead_seconds / calls_per_sample`), as a fraction of the median |
+| `trace_device_time_seconds` | Time a device had a kernel running, from a profiler pass; `None` on CPUs |
+| `trace_event_count` | Profiler events, when a profiler pass ran |
+| `peak_memory_bytes`, `allocated_memory_bytes`, `reserved_memory_bytes` | Allocator figures; `None` where the backend reports none |
+| `device` | The device the benchmark ran on |
+
+`noise_warning()` returns a message when `relative_spread` exceeds 10%, and
+`sync_overhead_warning()` when `sync_overhead_ratio` does.
+`analyze_gap` adds both to its findings.
+
+## Coverage
 
 Bounds and efficiencies only describe the operations an adapter understood.
 After `operations()`, `JaxAdapter` (jaxpr equations) and `TorchAdapter`
@@ -115,7 +125,7 @@ print(gap.render())
 traffic left out. The warning threshold defaults to 90%
 (`analyze_gap(..., coverage_threshold=0.8)`).
 
-### Per-operation breakdown
+## Per-operation breakdown
 
 When `analyze_gap` receives `operations=`, `render()` includes a table of
 the top operations. Choose how many rows (`top`) and the sort key

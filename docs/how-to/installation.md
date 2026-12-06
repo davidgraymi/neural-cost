@@ -34,5 +34,5 @@ Install the extra for the framework you want to trace:
 ## Run JAX on an Apple GPU
 
 JAX needs a plugin to use an Apple GPU. Follow
-[JAX on Apple Silicon](benchmarks.md#jax-on-apple-silicon-mps-metal) to choose
+[Run JAX on Apple Silicon](jax-apple-silicon.md) to choose
 one and match its version pins.

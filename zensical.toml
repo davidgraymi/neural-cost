@@ -31,6 +31,7 @@ nav = [
   { "How-to guides" = [
     "how-to/installation.md",
     "how-to/portable-operations.md",
+    "how-to/profile-from-cli.md",
     "how-to/hardware.md",
     "how-to/attribution.md",
     "how-to/cross-framework.md",
@@ -39,7 +40,9 @@ nav = [
     "how-to/llm-serving.md",
     "how-to/distributed.md",
     "how-to/huggingface.md",
+    "how-to/ci-budget.md",
     "how-to/benchmarks.md",
+    "how-to/jax-apple-silicon.md",
     "how-to/agent-skill.md",
     "how-to/contributing.md",
   ] },
@@ -47,10 +50,14 @@ nav = [
     "reference/cli.md",
     "reference/operations.md",
     "reference/adapters.md",
+    "reference/benchmark-suites.md",
   ] },
   { "Explanation" = [
     "explanation/concepts.md",
+    "explanation/measurement.md",
+    "explanation/hardware-numbers.md",
     "explanation/validation.md",
+    "explanation/benchmark-results.md",
   ] },
 ]
 
