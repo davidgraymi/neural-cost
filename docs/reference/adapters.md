@@ -64,7 +64,7 @@ layer norms lowered to reductions plus elementwise operations are traced in full
 
 | Option | Effect |
 |---|---|
-| `parameter_argnums` | Positional arguments that hold weights, for example `(0,)` for a Flax `apply`. Closed-over arrays are always treated as parameters. |
+| `parameter_argnums` | Positional arguments that hold weights, for example `(0,)` for a Flax `apply`. Defaults to every argument after the first. Closed-over arrays are always treated as parameters. |
 | `fuse_elementwise` | `True` merges elementwise chains, folds bias adds and collapses attention, to count traffic like the other adapters. `False` keeps one operation per primitive. |
 | `trip_counts`, `default_trip_count` | Trip counts for `while_loop`s whose bounds aren't literals: `trip_counts[k]` for the `k`-th while loop in trace order, else `default_trip_count`. |
 | `trace_device_time` | On accelerators, add a `jax.profiler` pass that fills `trace_device_time_seconds`. |

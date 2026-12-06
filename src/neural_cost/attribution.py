@@ -17,7 +17,7 @@ non-overlapping, physically motivated components:
 ``peak_derate``
     Hardware never reaches its datasheet peak.  Re-evaluating the per-op
     bounds at *measured* achievable FLOP/s and bandwidth (see
-    :class:`HardwareCalibration`) separates "the chip can't" from "the code
+    ``HardwareCalibration``) separates "the chip can't" from "the code
     doesn't".
 ``dispatch``
     Per-kernel host overhead (Python, framework dispatch, driver launch) times
@@ -58,15 +58,15 @@ class HardwareCalibration:
     ``dispatch_seconds`` is the per-kernel host overhead and
     ``call_overhead_seconds`` a fixed cost per model invocation (e.g. a device
     synchronization).  Produce one with an adapter's ``calibrate()``
-    microbenchmarks or with :func:`neural_cost.validation.fit_cost_model` on
+    microbenchmarks or with ``neural_cost.validation.fit_cost_model`` on
     your own measurements.
 
     Throughput depends strongly on operation size: a 64×64 GEMM reaches a few
     percent of the rate of a 4096×4096 one, and a 1 MiB copy runs from cache
     while a 256 MiB copy streams from DRAM.  ``flops_curve`` maps work (FLOPs
     per kernel) to achieved FLOP/s and ``bandwidth_curve`` maps traffic
-    (bytes per kernel) to achieved bytes/s; :meth:`flops_rate` and
-    :meth:`bandwidth_rate` interpolate them in log-log space.  Without curves
+    (bytes per kernel) to achieved bytes/s; ``flops_rate`` and
+    ``bandwidth_rate`` interpolate them in log-log space.  Without curves
     the scalar ``achievable_*`` values are used for every size.
     """
 
@@ -151,7 +151,7 @@ class HardwareCalibration:
     def to_hardware_spec(
         self, name: str | None = None, device_type: str | None = None
     ) -> HardwareSpec:
-        """A :class:`HardwareSpec` whose peaks are the measured achievable rates.
+        """A ``HardwareSpec`` whose peaks are the measured achievable rates.
 
         Use it for devices with no published-spec table (TPU, jax-mps,
         future plugins) or to score a workload against what the device can
@@ -350,15 +350,38 @@ def attribute_gap(
 ) -> GapAttribution:
     """Decompose measured runtime into the waterfall described in the module docstring.
 
-    ``kernel_count`` overrides the number of launched kernels; by default it
-    is the number of captured operations (including ``repeat``).  Hook-based
-    adapters capture layers rather than every kernel, so pass the profiler's
-    kernel count when you have it.  ``assume_fusion=False`` treats the unfused
-    traffic as compulsory (e.g. when comparing against an eager baseline you do
-    not intend to compile).  ``isolated_seconds`` (from ``adapter.replay``)
-    enables the ``kernel_inefficiency`` component; the residual then measures
-    only composition effects.  ``extra_kernels`` models uncaptured kernels by
-    their traffic (see :meth:`HardwareCalibration.predict`).
+    The components are ordered and non-overlapping, and sum exactly to the
+    measured median.
+
+    Args:
+        operations: The captured operations.
+        measurement: The measured runtime.
+        hardware: Datasheet peak FLOP/s and memory bandwidth.
+        calibration: Measured, size-dependent throughput, dispatch and sync
+            latency, from an adapter's ``calibrate``. Without it,
+            ``peak_derate`` and ``dispatch`` are zero and fold into the
+            residual.
+        kernel_count: The number of launched kernels. Defaults to the number
+            of captured operations (including ``repeat``). Hook-based adapters
+            capture layers rather than every kernel, so pass the profiler's
+            kernel count when you have it.
+        assume_fusion: ``False`` treats the unfused traffic as compulsory, for
+            example when comparing against an eager baseline you don't intend
+            to compile.
+        isolated_seconds: Each operation's time when run alone (from
+            ``adapter.replay``). Enables the ``kernel_inefficiency`` component;
+            the residual then measures only composition effects.
+        extra_kernels: Uncaptured kernels as ``(bytes, python_dispatch)``
+            pairs, modeled by their traffic (see
+            ``HardwareCalibration.predict``).
+
+    Returns:
+        The components in order. ``render()`` draws the waterfall and
+        ``recommendations()`` lists what to try for the largest ones.
+
+    Raises:
+        ValueError: If ``isolated_seconds`` is given without a calibration, or
+            doesn't have one entry per operation.
     """
     op_list = list(operations)
     measured = measurement.median_seconds

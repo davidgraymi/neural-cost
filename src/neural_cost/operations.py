@@ -34,8 +34,15 @@ OperationKind = Literal[
 class Operation:
     """An operation and the tensor shapes needed to estimate its cost.
 
-    Shapes are tuples of concrete dimensions.  ``attrs`` holds operation
-    parameters such as ``kernel_size``, ``stride``, or a custom ``flops`` value.
+    Attributes:
+        name: A label for reports, such as the layer name.
+        kind: The operation kind, which selects the cost formula. The
+            operations reference lists every kind.
+        inputs: Input shapes, as tuples of concrete dimensions.
+        output: Output shape.
+        dtype_bytes: Bytes per element.
+        attrs: Operation parameters such as ``kernel_size``, ``stride``, or a
+            custom ``flops`` value.
     """
 
     name: str
@@ -59,6 +66,7 @@ class Operation:
 
 
 def numel(shape: tuple[int, ...]) -> int:
+    """Return the number of elements in a tensor of this shape."""
     result = 1
     for dimension in shape:
         result *= dimension
@@ -85,5 +93,5 @@ def number_attr(operation: Operation, name: str, default: float | None = None) -
 
 
 def int_attr(operation: Operation, name: str, default: float | None = None) -> int:
-    """:func:`number_attr` truncated to ``int``."""
+    """``number_attr`` truncated to ``int``."""
     return int(number_attr(operation, name, default))

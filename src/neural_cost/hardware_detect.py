@@ -1,6 +1,6 @@
 """Automatic hardware detection and memory-bandwidth measurement.
 
-Provides :func:`detect_hardware` which returns a :class:`~.hardware.HardwareSpec`
+Provides ``detect_hardware`` which returns a ``.hardware.HardwareSpec``
 populated with values derived from:
 
 1. On-device microbenchmarks when ``device`` is a framework device object
@@ -263,14 +263,19 @@ def _framework_device(device: Any) -> tuple[str, Any] | None:
 def measure_device(device: Any, *, quick: bool = False) -> HardwareCalibration | None:
     """Measure achievable FLOP/s and memory bandwidth on ``device`` itself.
 
-    ``device`` is a ``torch.device``, a JAX device, or a tensor/array on one.
-    The measurement runs through that framework (``TorchAdapter.calibrate`` or
-    ``JaxAdapter.calibrate``): square matmuls up to 4096² (2048² on CPU) for
-    FLOP/s and a 256 MiB streaming kernel (one read and one write per element)
-    for bandwidth, each timed as the best of several synchronized runs.
-    ``quick=True`` uses smaller sizes (64 MiB, 1024²), which understate both.
-    Returns ``None`` for plain strings such as ``"cuda"`` and other objects
-    that do not name a framework.
+    The measurement runs through the device's framework
+    (``TorchAdapter.calibrate`` or ``JaxAdapter.calibrate``): square matmuls up
+    to 4096² (2048² on CPU) for FLOP/s and a 256 MiB streaming kernel (one read
+    and one write per element) for bandwidth, each timed as the best of several
+    synchronized runs.
+
+    Args:
+        device: A ``torch.device``, a JAX device, or a tensor or array on one.
+        quick: Use smaller sizes (64 MiB, 1024²), which understate both rates.
+
+    Returns:
+        The measured rates, or ``None`` for plain strings such as ``"cuda"``
+        and other objects that don't name a framework.
     """
     found = _framework_device(device)
     if found is None:
@@ -710,44 +715,42 @@ def detect_hardware(
     device: Any = None,
     measured: HardwareCalibration | None = None,
 ) -> tuple[HardwareSpec, DetectionResult]:
-    """Probe this machine and return a :class:`HardwareSpec` for roofline analysis.
-
-    Parameters
-    ----------
-    bandwidth_benchmark_mb:
-        Working-set size in MiB for the CPU NumPy bandwidth benchmark.
-        Increase for machines with very large L3 caches (e.g. 512 for server
-        CPUs).
-    precision:
-        Target precision ('fp32', 'fp16', 'bf16', 'int8'). Accelerators report
-        higher peak compute for lower precisions.
-    benchmark_memory:
-        Whether to run live benchmarks (default True): the NumPy STREAM triad
-        for a CPU spec, and :func:`measure_device` when ``device`` is a
-        framework device object.
-    device:
-        The device the workload runs on: ``"cpu"``, ``"gpu"`` or a framework
-        device object (``jax.devices()[0]``, ``torch.device("mps")``, an
-        array).  ``None`` (default) assumes the fastest detected accelerator.
-        With ``"cpu"`` the GPU tables are skipped even when a GPU is present.
-        TPUs and other devices without a spec table raise ``ValueError``;
-        measure them with :func:`neural_cost.adapters.JaxAdapter.calibrate`
-        or pass an explicit :class:`HardwareSpec`.
-    measured:
-        An on-device measurement of this device (from :func:`measure_device`
-        or an adapter's ``calibrate()``) to use instead of measuring here.
+    """Probe this machine and return a ``HardwareSpec`` for roofline analysis.
 
     The spec's peak and bandwidth are the published or estimated figures,
     raised to the on-device measurement where that is higher (a roofline peak
     must not sit below a rate the device achieves).  ``DetectionResult.source``
     says for each which one was used, and lists the measured values.
 
-    Returns
-    -------
-    spec:
-        :class:`HardwareSpec` suitable for passing to :func:`analyze_gap`.
-    result:
-        :class:`DetectionResult` with all raw probed values for display.
+    Args:
+        bandwidth_benchmark_mb: Working-set size in MiB for the CPU NumPy
+            bandwidth benchmark. Increase it for machines with very large L3
+            caches (for example 512 for server CPUs).
+        precision: Target precision (``"fp32"``, ``"fp16"``, ``"bf16"`` or
+            ``"int8"``). Accelerators report higher peak compute for lower
+            precisions.
+        benchmark_memory: Whether to run live benchmarks: the NumPy STREAM
+            triad for a CPU spec, and ``measure_device`` when ``device`` is
+            a framework device object.
+        device: The device the workload runs on: ``"cpu"``, ``"gpu"`` or a
+            framework device object (``jax.devices()[0]``,
+            ``torch.device("mps")``, an array). ``None`` assumes the fastest
+            detected accelerator. With ``"cpu"`` the GPU tables are skipped
+            even when a GPU is present.
+        measured: An on-device measurement of this device (from
+            ``measure_device`` or an adapter's ``calibrate()``) to use
+            instead of measuring here.
+
+    Returns:
+        A ``(spec, result)`` pair: the ``HardwareSpec`` to pass to
+        ``analyze_gap``, and a ``DetectionResult`` with every raw
+        probed value for display.
+
+    Raises:
+        ValueError: If the device type can't be determined, or for TPUs and
+            other devices without a spec table. Measure those with
+            ``neural_cost.adapters.JaxAdapter.calibrate`` or pass an
+            explicit ``HardwareSpec``.
     """
     kind = normalize_device_type(device)
     if device is not None and kind is None:

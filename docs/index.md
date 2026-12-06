@@ -39,9 +39,9 @@ The docs are split by what you need right now:
 
     ---
 
-    What each command, operation kind and adapter does.
+    Every class, function and command, and what each operation kind counts.
 
-    [CLI](reference/cli.md) · [Operations](reference/operations.md) · [Adapters](reference/adapters.md)
+    [Python API](reference/api/index.md) · [CLI](reference/cli.md) · [Operations](reference/operations.md)
 
 -   **Explanation**
 

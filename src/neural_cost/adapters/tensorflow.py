@@ -165,9 +165,12 @@ def _keras_conv_operations(
 class TensorFlowAdapter(FrameworkAdapter):
     """Capture Keras layer calls (dense, convolution, pooling, ...) through temporary hooks.
 
-    On a GPU :meth:`benchmark` runs a second, separate pass under
+    On a GPU ``benchmark`` runs a second, separate pass under
     ``tf.profiler`` to report device busy time; ``trace_device_time=False``
     skips it.
+
+    Args:
+        trace_device_time: Run the profiled pass for device busy time on a GPU.
     """
 
     name = "tensorflow"
@@ -176,6 +179,7 @@ class TensorFlowAdapter(FrameworkAdapter):
         self.trace_device_time = trace_device_time
 
     def operations(self, model: Any, example_inputs: Sequence[Any]) -> Sequence[Operation]:
+        """Trace ``model`` on ``example_inputs`` and return its portable operations."""
         try:
             import tensorflow as tf
         except ImportError as error:  # pragma: no cover - optional package
@@ -495,7 +499,7 @@ class TensorFlowAdapter(FrameworkAdapter):
         """Benchmark TensorFlow and collect GPU allocator telemetry.
 
         ``min_sample_seconds`` batches short calls into longer samples (see
-        :func:`neural_cost.profiler.timed_samples`).
+        ``neural_cost.profiler.timed_samples``).
 
         Eager GPU ops return as soon as their kernels are queued, so every
         sample waits for the devices with ``tf.test.experimental.sync_devices``

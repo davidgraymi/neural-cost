@@ -20,6 +20,8 @@ from neural_cost.hardware_detect import detect_hardware
 
 @dataclass(frozen=True)
 class Result:
+    """One framework's measurement of one comparison workload."""
+
     framework: str
     shape_label: str  # e.g. "64×1024×1024"
     flops: int
@@ -43,6 +45,7 @@ def evaluate(
     warmup: int = 10,
     repeats: int = 30,
 ) -> Result:
+    """Estimate, benchmark and roofline-score one workload with one adapter."""
     estimate = estimate_model(model, inputs, adapter)
     measurement = adapter.benchmark(model, *inputs, warmup=warmup, repeats=repeats)
     gap = analyze_gap(estimate, measurement, hardware)
@@ -80,6 +83,7 @@ def _label(batch: int, k: int, n: int) -> str:
 
 
 def run_torch(hardware: HardwareSpec, warmup: int, repeats: int) -> list[Result]:
+    """Run the comparison workloads in PyTorch."""
     import torch
 
     results = []
@@ -96,6 +100,7 @@ def run_torch(hardware: HardwareSpec, warmup: int, repeats: int) -> list[Result]
 
 
 def run_jax(hardware: HardwareSpec, warmup: int, repeats: int) -> list[Result]:
+    """Run the comparison workloads in JAX."""
     import jax.numpy as jnp
 
     results = []
@@ -114,6 +119,7 @@ def run_jax(hardware: HardwareSpec, warmup: int, repeats: int) -> list[Result]:
 
 
 def run_tensorflow(hardware: HardwareSpec, warmup: int, repeats: int) -> list[Result]:
+    """Run the comparison workloads in TensorFlow."""
     import tensorflow as tf
 
     results = []
@@ -140,6 +146,7 @@ def _bar(fraction: float, width: int = 20) -> str:
 def print_hardware_header(
     hardware: HardwareSpec, detection_source: str, measured_bw: float | None
 ) -> None:
+    """Print the hardware spec the comparison is scored against."""
     print()
     print("┌─ Hardware ─────────────────────────────────────────────────────────────────")
     print(f"│  Chip / device   : {hardware.name}")
@@ -155,6 +162,7 @@ def print_hardware_header(
 
 
 def print_results(results: list[Result], hardware: HardwareSpec) -> None:
+    """Print the comparison table for every framework and workload."""
     col = {
         "fw": 12,
         "shape": 14,
@@ -250,6 +258,7 @@ def print_summary(results: list[Result]) -> None:
 def register_compare_parser(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
+    """Add the ``compare`` command to the ``neural-cost`` parser."""
     parser = subparsers.add_parser(
         "compare",
         help=(
@@ -316,6 +325,7 @@ def _add_compare_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run_backend_compare(args: argparse.Namespace) -> int:
+    """Run ``neural-cost compare TARGET --platforms ...`` and return its exit status."""
     from neural_cost.backends import compare_backends
 
     if not args.target:
@@ -337,6 +347,7 @@ def run_backend_compare(args: argparse.Namespace) -> int:
 
 
 def run_compare(args: argparse.Namespace) -> int:
+    """Run ``neural-cost compare`` and return its exit status."""
     if getattr(args, "platforms", None):
         return run_backend_compare(args)
     if getattr(args, "target", None):

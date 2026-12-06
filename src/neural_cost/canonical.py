@@ -18,7 +18,7 @@ granularity:
   ``parameter_id`` so tied or re-used weights count once.
 
 Two adapters describing the same mathematical model must agree on dense FLOPs
-and parameter count.  :func:`cross_check` verifies exactly that, turning the
+and parameter count.  ``cross_check`` verifies exactly that, turning the
 "framework-neutral" claim into a testable property.
 """
 
@@ -165,10 +165,18 @@ def cross_check(
 ) -> ConsistencyReport:
     """Verify that several adapters agree on one model's canonical counts.
 
-    ``workloads`` maps a framework label to the operations its adapter
-    captured for the *same* mathematical model.  The consensus reference is
-    the median across frameworks, so a single buggy adapter is singled out
-    rather than shifting the reference.
+    The consensus reference is the median across frameworks, so a single buggy
+    adapter is singled out rather than shifting the reference.
+
+    Args:
+        workloads: Maps a framework label to the operations its adapter
+            captured for the *same* mathematical model.
+        rtol: Relative tolerance for agreeing with the median.
+        check_parameters: Also compare unique parameter counts.
+
+    Returns:
+        The median reference counts and each framework's counts and whether
+        they agree with it. ``render()`` formats it.
     """
     if not workloads:
         raise ValueError("cross_check requires at least one workload")

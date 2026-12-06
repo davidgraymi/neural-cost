@@ -26,6 +26,7 @@ from neural_cost.hardware_detect import detect_hardware
 def register_benchmark_parser(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
+    """Add the ``benchmark`` command to the ``neural-cost`` parser."""
     parser = subparsers.add_parser(
         "benchmark",
         help="Run dynamic empirical benchmarks and measure real efficiency against roofline bounds.",
@@ -123,6 +124,7 @@ def _add_benchmark_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run_benchmark(args: argparse.Namespace) -> int:
+    """Run ``neural-cost benchmark`` and return its exit status."""
     hw, _ = resolve_hardware(
         peak_flops=args.peak_flops,
         memory_bandwidth=args.memory_bandwidth,

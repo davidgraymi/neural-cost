@@ -18,6 +18,7 @@ from neural_cost.cli.skill_cmd import register_skill_parser
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the ``neural-cost`` argument parser with every command."""
     parser = argparse.ArgumentParser(
         prog="neural-cost",
         description="Unified theoretical and empirical performance modeling suite for deep learning.",
@@ -50,6 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run the ``neural-cost`` command line."""
     parser = build_parser()
     args = parser.parse_args(argv)
 

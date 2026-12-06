@@ -2,11 +2,11 @@
 
 JAX picks a single platform per process (``JAX_PLATFORMS``), so a CPU vs
 MPS/Metal/CUDA comparison needs a separate process per platform.
-:func:`compare_backends` starts one worker subprocess per platform.  Each
+``compare_backends`` starts one worker subprocess per platform.  Each
 worker imports the target only after ``JAX_PLATFORMS`` is set, benchmarks it,
 detects that platform's hardware spec and, when it can, computes the roofline
 efficiency and coverage.  The results are collected into a
-:class:`BackendComparison`.
+``BackendComparison``.
 
 The target is ``"script.py:name"`` or ``"package.module:name"`` naming a
 zero-argument factory that returns ``(function, args)`` or
@@ -276,6 +276,7 @@ def _worker(target: str, warmup: int, repeats: int, roofline: bool) -> dict[str,
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    """Benchmark one target in this process and print the result as JSON (the worker for ``compare --platforms``)."""
     parser = argparse.ArgumentParser(prog="python -m neural_cost.backends")
     parser.add_argument("target")
     parser.add_argument("--warmup", type=int, default=3)

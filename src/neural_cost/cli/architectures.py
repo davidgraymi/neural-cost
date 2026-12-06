@@ -18,6 +18,7 @@ from neural_cost.operations import Operation
 
 
 def profile_transformer(args: argparse.Namespace, dtype_bytes: int) -> dict[str, Any]:
+    """Profile a transformer from the ``profile`` and ``audit`` command-line arguments."""
     b = args.batch_size
     s = args.seq_len
     d = args.embed_dim
@@ -165,6 +166,7 @@ def profile_transformer(args: argparse.Namespace, dtype_bytes: int) -> dict[str,
 
 
 def profile_mlp(args: argparse.Namespace, dtype_bytes: int) -> dict[str, Any]:
+    """Profile an MLP from the ``profile`` and ``audit`` command-line arguments."""
     b = args.batch_size
     k = args.in_features
     n = args.out_features
@@ -191,6 +193,7 @@ def profile_mlp(args: argparse.Namespace, dtype_bytes: int) -> dict[str, Any]:
 
 
 def profile_convnet(args: argparse.Namespace, dtype_bytes: int) -> dict[str, Any]:
+    """Profile a convolutional network from the ``profile`` and ``audit`` command-line arguments."""
     b = args.batch_size
     cin = args.in_channels
     cout = args.out_channels
@@ -225,6 +228,7 @@ def profile_convnet(args: argparse.Namespace, dtype_bytes: int) -> dict[str, Any
 
 
 def profile_moe(args: argparse.Namespace, dtype_bytes: int) -> dict[str, Any]:
+    """Profile a Mixture-of-Experts layer from the ``profile`` and ``audit`` command-line arguments."""
     b = args.batch_size
     s = args.seq_len if not args.decode else 1
     d = args.embed_dim
@@ -271,6 +275,7 @@ def profile_moe(args: argparse.Namespace, dtype_bytes: int) -> dict[str, Any]:
 
 
 def profile_paged_attention(args: argparse.Namespace, dtype_bytes: int) -> dict[str, Any]:
+    """Profile a paged-attention KV cache from the ``profile`` and ``audit`` command-line arguments."""
     b = args.batch_size
     s = args.seq_len
     d = args.embed_dim
@@ -329,6 +334,7 @@ def profile_paged_attention(args: argparse.Namespace, dtype_bytes: int) -> dict[
 
 
 def profile_ssm(args: argparse.Namespace, dtype_bytes: int) -> dict[str, Any]:
+    """Profile a state space model from the ``profile`` and ``audit`` command-line arguments."""
     b = args.batch_size
     s = args.seq_len
     d = args.embed_dim

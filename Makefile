@@ -27,7 +27,7 @@ bench-quick:
 
 # Documentation site (zensical.toml). Zensical runs from uvx, not uv.lock; keep this
 # version in step with .github/workflows/pages.yml.
-ZENSICAL = uvx --from zensical==0.1.5 zensical
+ZENSICAL = uvx --from zensical==0.1.5 --with mkdocstrings-python==2.0.11 zensical
 
 docs:
 	$(ZENSICAL) build --clean --strict

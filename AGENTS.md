@@ -49,6 +49,11 @@ workload it covers.
 - `docs/reference/cli.md` is generated from the argparse parser. After changing a command
   or option, run `python scripts/cli_reference.py`; `tests/test_cli_reference.py` fails
   until you do, and also requires help text on every option.
+- Docstrings in `src/neural_cost` use Google style (`Args:`, `Returns:`, `Raises:`,
+  `Attributes:`), enforced by ruff's `D` rules, and plain ``code`` rather than Sphinx
+  roles such as `:func:`. They render as the Python API reference. A new public name
+  goes on a page in `PAGES` in `scripts/api_reference.py`; run it to regenerate
+  `docs/reference/api/`. `tests/test_api_reference.py` fails until you do.
 - `tests/test_docs.py` runs every ```python block in `docs/` and `README.md` (each page in
   order, like a notebook) and parses every `neural-cost` command in ```bash blocks. Write
   complete examples; mark a block that can't run in CI with

@@ -663,7 +663,7 @@ class JaxAdapter(FrameworkAdapter):
     use, in order of precedence: ``trip_counts[k]`` for the ``k``-th while
     loop in trace order (0-based), a trip count inferred from a counted
     ``i < N`` loop with literal bounds, ``default_trip_count``, or 1 with a
-    warning.  The resolved counts are recorded in :attr:`while_trip_counts`.
+    warning.  The resolved counts are recorded in ``while_trip_counts``.
     For ``cond`` the most expensive branch is used as a conservative estimate.
 
     Indexing primitives are modeled by the elements they touch: ``gather``,
@@ -683,9 +683,21 @@ class JaxAdapter(FrameworkAdapter):
     one ``attention`` operation.  ``fuse_elementwise=False`` keeps one
     operation per primitive.
 
-    On accelerators :meth:`benchmark` runs a second, separate pass under
+    On accelerators ``benchmark`` runs a second, separate pass under
     ``jax.profiler`` to report device busy time; ``trace_device_time=False``
     skips it.
+
+    Args:
+        parameter_argnums: Positional arguments that hold weights. Defaults to
+            every argument after the first.
+        trip_counts: Trip counts for ``while`` loops, keyed by their 0-based
+            position in trace order.
+        default_trip_count: Trip count for ``while`` loops that have no entry
+            in ``trip_counts`` and no inferable count.
+        trace_device_time: Run the profiled pass for device busy time on
+            accelerators.
+        fuse_elementwise: Count traffic at the granularity of the other
+            adapters, as described above.
     """
 
     name = "jax"
@@ -713,6 +725,7 @@ class JaxAdapter(FrameworkAdapter):
         self.coverage: Coverage | None = None
 
     def operations(self, model: Any, example_inputs: Sequence[Any]) -> Sequence[Operation]:
+        """Trace ``model`` on ``example_inputs`` and return its portable operations."""
         try:
             import jax
         except ImportError as error:  # pragma: no cover - optional package
@@ -1084,19 +1097,19 @@ class JaxAdapter(FrameworkAdapter):
         ``device`` defaults to ``jax.devices()[0]``, i.e. the platform selected
         by ``JAX_PLATFORMS``, so a CPU run on a machine with a GPU is scored
         against the CPU rather than the GPU.  Extra keyword arguments are
-        forwarded to :func:`neural_cost.detect_hardware`.
+        forwarded to ``neural_cost.detect_hardware``.
 
         ``measure`` chooses where the peaks come from:
 
         * ``"auto"`` (default): published-spec tables, falling back to
-          on-device measurement (:meth:`calibrate`, a short sweep with
+          on-device measurement (``calibrate``, a short sweep with
           ``quick=True``) for devices without a table entry such as TPUs or
           unknown GPUs.
         * ``"always"``: measured achievable peaks on the device.  The
           detection is ``None``.
         * ``"never"``: tables only; raise ``ValueError`` when none applies.
 
-        With ``"auto"``, :func:`neural_cost.detect_hardware` also measures the
+        With ``"auto"``, ``neural_cost.detect_hardware`` also measures the
         device unless ``benchmark_memory=False`` is passed, and reports the
         measurement next to the table values.
         """
@@ -1127,12 +1140,12 @@ class JaxAdapter(FrameworkAdapter):
         backend, including ones with no published-spec table, and shows how
         far the achievable peak sits below the datasheet figure.
 
-        Returns a :class:`neural_cost.attribution.HardwareCalibration` with
+        Returns a ``neural_cost.attribution.HardwareCalibration`` with
         matmul and elementwise throughput curves.  Results are cached per
         device and mode for the process; pass ``refresh=True`` to re-measure.
         Turn the result into a spec with ``calibration.to_hardware_spec()``.
         Under ``jax.jit`` a whole model is one dispatch, so pass
-        ``kernel_count=1`` to :func:`neural_cost.attribute_gap` for jitted
+        ``kernel_count=1`` to ``neural_cost.attribute_gap`` for jitted
         functions.
         """
         jax = _import_jax()
@@ -1156,7 +1169,7 @@ class JaxAdapter(FrameworkAdapter):
         """Benchmark a JAX function while waiting for dispatched device work.
 
         ``min_sample_seconds`` batches short calls into longer samples (see
-        :func:`neural_cost.profiler.timed_samples`).
+        ``neural_cost.profiler.timed_samples``).
 
         Every sample blocks on all output leaves, so asynchronous dispatch
         cannot end the clock early.  Memory comes from the device allocator

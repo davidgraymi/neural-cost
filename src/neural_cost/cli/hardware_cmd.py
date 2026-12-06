@@ -14,6 +14,7 @@ from neural_cost.hardware_detect import detect_hardware
 def register_hardware_parser(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
+    """Add the ``hardware`` command to the ``neural-cost`` parser."""
     parser = subparsers.add_parser(
         "hardware",
         help="Detect system accelerator/CPU specs and measure memory bandwidth.",
@@ -61,6 +62,7 @@ def register_hardware_parser(
 
 
 def run_hardware(args: argparse.Namespace) -> int:
+    """Run ``neural-cost hardware`` and return its exit status."""
     benchmark_memory = not args.no_bench
     if not args.json:
         bench_msg = " (running STREAM benchmark)" if benchmark_memory else " (benchmark skipped)"

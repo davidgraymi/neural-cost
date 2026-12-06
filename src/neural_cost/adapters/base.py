@@ -17,12 +17,20 @@ class FrameworkAdapter(ABC):
 
     name: str = "custom"
     #: Set by ``operations()`` in adapters that track it: how much of the
-    #: traced model was modeled (see :class:`neural_cost.coverage.Coverage`).
+    #: traced model was modeled (see ``neural_cost.coverage.Coverage``).
     coverage: Any = None
 
     @abstractmethod
     def operations(self, model: Any, example_inputs: Sequence[Any]) -> Sequence[Operation]:
-        """Return portable operations for ``model`` and concrete example inputs."""
+        """Return portable operations for ``model`` and concrete example inputs.
+
+        Args:
+            model: The model or function to trace.
+            example_inputs: Inputs with the concrete shapes to trace with.
+
+        Returns:
+            The operations the adapter recognized, in execution order.
+        """
 
     def benchmark(
         self,
@@ -33,7 +41,21 @@ class FrameworkAdapter(ABC):
         min_sample_seconds: float | None = None,
         **kwargs: Any,
     ) -> Measurement:
-        """Time ``function``; override to synchronise a device or collect memory statistics."""
+        """Time ``function``; override to synchronise a device or collect memory statistics.
+
+        Args:
+            function: The function to time, usually the model.
+            *args: Positional arguments passed to ``function`` on every call.
+            warmup: Untimed calls before timing starts.
+            repeats: Timed samples to take.
+            min_sample_seconds: If set, each sample times back-to-back calls
+                until it lasts at least this long.
+            **kwargs: Keyword arguments passed to ``function`` on every call.
+
+        Returns:
+            The timed samples, their statistics, and any memory statistics the
+            framework reports.
+        """
         from ..profiler import benchmark
 
         return benchmark(

@@ -35,7 +35,21 @@ def profile_model(
     training: bool = False,
     optimizer_state_multiplier: float = 0.0,
 ) -> ModelProfile:
-    """Build a framework-neutral static profile through an adapter."""
+    """Build a framework-neutral static profile through an adapter.
+
+    Args:
+        model: The model or function to trace.
+        example_inputs: Inputs with the concrete shapes to profile for.
+        adapter: The framework adapter, such as ``TorchAdapter()``.
+        training: Also count a parameter-sized gradient buffer and optimizer
+            state.
+        optimizer_state_multiplier: Optimizer state as a multiple of the
+            parameter bytes, for example ``2`` for Adam's two moment buffers.
+
+    Returns:
+        The operations, their cost estimate, the adapter's coverage, and
+        parameter, activation and training memory bounds.
+    """
     operations = tuple(adapter.operations(model, example_inputs))
     return ModelProfile(
         cost=estimate_operations(operations),

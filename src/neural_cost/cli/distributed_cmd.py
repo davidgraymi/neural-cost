@@ -22,6 +22,7 @@ from neural_cost.hardware import (
 def register_distributed_parser(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
+    """Add the ``distributed`` command to the ``neural-cost`` parser."""
     parser = subparsers.add_parser(
         "distributed",
         help="Model 3D parallelism (TP, PP, DP/FSDP), communication volumes, and interconnect rooflines.",
@@ -141,6 +142,7 @@ def _add_distributed_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run_distributed(args: argparse.Namespace) -> int:
+    """Run ``neural-cost distributed`` and return its exit status."""
     dtype_bytes = parse_dtype_bytes(args.dtype)
     is_training = not args.inference
     seq_parallel = not args.no_sp
