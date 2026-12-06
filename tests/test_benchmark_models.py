@@ -140,8 +140,8 @@ def test_estimate_conv2d_channel_mismatch_raises():
 # ---------------------------------------------------------------------------
 
 # JAX counts LayerNorm and GELU as their primitive ops, which costs a few
-# percent more than the fused counts on micro models; JAX also counts the ViT
-# position embedding as a parameter.  Anything larger means the models differ.
+# percent more than the fused counts on micro models.  Anything larger means
+# the models differ.
 FLOP_TOLERANCE = 0.05
 PARAM_TOLERANCE = 0.03
 
@@ -169,6 +169,19 @@ def test_flops_and_params_match_pytorch(arch, framework):
     flops, params = _profile(arch, framework)
     assert flops == pytest.approx(ref_flops, rel=FLOP_TOLERANCE), (arch, framework)
     assert params == pytest.approx(ref_params, rel=PARAM_TOLERANCE), (arch, framework)
+
+
+@pytest.mark.parametrize("arch", ["FF DNN", "ConvNeXt", "ViT", "Transformer"])
+@pytest.mark.parametrize("framework", ["torch", "tensorflow"])
+def test_parameter_bytes_equal_the_model_parameters(arch, framework):
+    """Every weight counts, including ones used outside a known layer (ViT ``pos_embed``)."""
+    pytest.importorskip("torch" if framework == "torch" else "tensorflow")
+    model, _ = get_model(arch, framework=framework, scale="micro", batch=2)
+    if framework == "torch":
+        expected = sum(p.numel() * p.element_size() for p in model.parameters())
+    else:
+        expected = 4 * model.count_params()
+    assert _profile(arch, framework)[1] == expected
 
 
 @pytest.mark.parametrize(
