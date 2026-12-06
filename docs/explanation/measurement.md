@@ -54,6 +54,12 @@ differently on each:
   `torch.mps.current_allocated_memory()` after every operation of one extra, untimed
   call. A compiled function runs eagerly there, so its figure is the eager peak.
   Reserved memory is the largest `driver_allocated_memory()` seen while timing.
+- **PyTorch CPU** has no allocator statistics. The peak is the high-water mark of the
+  profiler's allocation timeline plus the memory live before the first call: the
+  tensor arguments and the parameters, gradients, buffers and optimizer state of the
+  modules the function uses. Those are found in the function itself, its closure
+  cells, the globals it names, `functools.partial` arguments and the instance of a
+  bound method or callable object, so `lambda x: model(x)` counts the model's weights.
 - **TensorFlow** returns the peak and current allocator bytes for the GPU holding the
   inputs. Its default CPU allocator keeps no statistics, so a CPU measurement has a
   peak only when the process starts with `TF_CPU_ALLOCATOR_USE_BFC=true`, which

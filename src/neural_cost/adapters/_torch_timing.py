@@ -134,32 +134,97 @@ def _cpu_allocation_high_water(trace: Any) -> int | None:
 
 
 def _live_bytes(torch: Any, function: Any, args: Sequence[Any], kwargs: dict[str, Any]) -> int:
-    """Bytes held by parameters, buffers and tensor arguments before a run."""
+    """Bytes held by parameters, gradients, buffers, optimizer state and tensor arguments.
+
+    ``function`` is often not the module itself but a closure around it, for
+    example ``lambda x: model(x)`` or a function that calls the model under
+    ``torch.no_grad()``.  The search therefore also looks through what the
+    function references: closure cells, the globals its code names,
+    ``functools.partial`` arguments, the instance of a bound method and
+    ``__wrapped__``, following nested functions a few levels deep.  Each
+    storage is counted once, however many tensors view it.
+    """
     seen: set[int] = set()
+    visited: set[int] = set()
     total = 0
 
     def add(tensor: Any) -> None:
         nonlocal total
-        key = tensor.untyped_storage().data_ptr()
+        storage = tensor.untyped_storage()
+        key = storage.data_ptr()
         if key not in seen:
             seen.add(key)
-            total += tensor.untyped_storage().nbytes()
+            total += storage.nbytes()
 
-    for name in ("parameters", "buffers"):
-        method = getattr(function, name, None)
-        if callable(method):
-            for tensor in method():
-                add(tensor)
-    stack = list(args) + list(kwargs.values())
+    stack: list[tuple[Any, int]] = [(function, 0)]
+    stack.extend((value, 0) for value in args)
+    stack.extend((value, 0) for value in kwargs.values())
     while stack:
-        value = stack.pop()
+        value, depth = stack.pop()
         if isinstance(value, torch.Tensor):
             add(value)
+            continue
+        if id(value) in visited or depth > _LIVE_SEARCH_DEPTH:
+            continue
+        visited.add(id(value))
+        if isinstance(value, torch.nn.Module):
+            for tensor in value.parameters():
+                add(tensor)
+                if tensor.grad is not None:
+                    add(tensor.grad)
+            for tensor in value.buffers():
+                add(tensor)
+        elif isinstance(value, torch.optim.Optimizer):
+            stack.extend((state, depth) for state in value.state.values())
+            stack.extend((group["params"], depth) for group in value.param_groups)
         elif isinstance(value, dict):
-            stack.extend(value.values())
-        elif isinstance(value, (list, tuple)):
-            stack.extend(value)
+            stack.extend((item, depth) for item in value.values())
+        elif isinstance(value, (list, tuple, set)):
+            stack.extend((item, depth) for item in value)
+        else:
+            stack.extend((item, depth + 1) for item in _referenced_objects(value))
     return total
+
+
+_LIVE_SEARCH_DEPTH = 3
+"""How many nested functions :func:`_live_bytes` follows from the benchmarked one."""
+
+
+def _referenced_objects(function: Any) -> list[Any]:
+    """Objects a callable holds or names: closure cells, globals, partial arguments, ``self``.
+
+    For any other instance, such as a callable object that keeps its model as
+    an attribute, these are its attributes.  Modules and classes hold nothing
+    that belongs to one call, so they yield nothing.
+    """
+    import functools
+    import types
+
+    if isinstance(function, (types.ModuleType, type)):
+        return []
+    found: list[Any] = []
+    if isinstance(function, functools.partial):
+        found.append(function.func)
+        found.extend(function.args)
+        found.extend(function.keywords.values())
+        return found
+    if isinstance(function, types.MethodType):
+        found.extend((function.__self__, function.__func__))
+        return found
+    wrapped = getattr(function, "__wrapped__", None)
+    if wrapped is not None:
+        found.append(wrapped)
+    if isinstance(function, types.FunctionType):
+        for cell in function.__closure__ or ():
+            try:
+                found.append(cell.cell_contents)
+            except ValueError:  # an empty cell: the variable was never assigned
+                pass
+        names = function.__globals__
+        found.extend(names[name] for name in function.__code__.co_names if name in names)
+    else:
+        found.extend(getattr(function, "__dict__", {}).values())
+    return found
 
 
 def _trace_cpu_seconds(events: Any) -> float:
