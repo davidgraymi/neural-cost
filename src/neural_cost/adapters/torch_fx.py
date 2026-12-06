@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import Any
 
-from ..operations import Operation
+from ..operations import Operation, int_attr
 from ._torch_shapes import (
     _FUNCTIONAL_CONVS,
     _conv_shapes,
@@ -337,4 +337,61 @@ class TorchFxAdapter(TorchAdapter):
                         )
                     )
 
-        return captured if captured else super().operations(model, example_inputs)
+        if not captured:
+            return super().operations(model, example_inputs)
+        return _attach_attribute_parameters(gm, captured)
+
+
+def _attach_attribute_parameters(gm: Any, captured: list[Operation]) -> list[Operation]:
+    """Count parameters read through ``get_attr`` nodes, such as a ViT position embedding.
+
+    Module ops carry their own weights, but an ``nn.Parameter`` used directly in
+    ``forward`` (``x + self.pos_embed``, ``F.linear(x, self.weight)``) reaches
+    the graph as a ``get_attr`` node.  Its bytes go to the first captured op
+    downstream of it, unless a module call in the graph already counts it.  An op that then holds several parameters gets a
+    ``parameter_id`` derived from all of them, so each combination counts once.
+    """
+    from dataclasses import replace
+
+    index = {op.name: position for position, op in enumerate(captured)}
+    extra: dict[int, list[Any]] = {}
+    # Parameters of called modules are already counted by those modules' ops.
+    seen = {
+        id(parameter)
+        for node in gm.graph.nodes
+        if node.op == "call_module"
+        for parameter in gm.get_submodule(str(node.target)).parameters()
+    }
+    for node in gm.graph.nodes:
+        if node.op != "get_attr":
+            continue
+        try:
+            value = gm.get_parameter(str(node.target))
+        except AttributeError:  # a buffer or a constant, not a parameter
+            continue
+        if id(value) in seen:
+            continue
+        seen.add(id(value))
+        pending, visited = list(node.users), set()
+        while pending:
+            user = pending.pop(0)
+            if user in visited:
+                continue
+            visited.add(user)
+            if user.name in index:
+                extra.setdefault(index[user.name], []).append(value)
+                break
+            pending.extend(user.users)
+    result = list(captured)
+    for position, parameters in extra.items():
+        op = result[position]
+        attrs = dict(op.attrs)
+        ids = [id(parameter) for parameter in parameters]
+        if "parameter_id" in attrs:
+            ids.insert(0, int_attr(op, "parameter_id"))
+        attrs["parameter_bytes"] = int_attr(op, "parameter_bytes", 0) + sum(
+            parameter.numel() * parameter.element_size() for parameter in parameters
+        )
+        attrs["parameter_id"] = ids[0] if len(ids) == 1 else hash(tuple(ids))
+        result[position] = replace(op, attrs=attrs)
+    return result

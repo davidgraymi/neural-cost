@@ -25,13 +25,49 @@ def _parameter_count(layer: Any) -> int:
         ]
     else:
         weights = list(getattr(layer, "weights", ()))
-    total = 0
-    for weight in weights:
-        count = 1
-        for dim in weight.shape:
-            count *= int(dim)
-        total += count
-    return total
+    return sum(_parameter_count_of(weight) for weight in weights)
+
+
+def _weighted_layer_recorder(layer: Any, call: Any, captured: list[Operation], shape: Any) -> Any:
+    """Wrap the ``call`` of a layer the adapter has no formula for, to record its weights.
+
+    A custom layer such as a learned position embedding (``x + self.pos``) still
+    holds parameters, and leaving it out undercounts the model's parameter bytes.
+    The layer is recorded as an elementwise op when its output has the shape of
+    its input, which covers per-element layers (biases, scales, position
+    embeddings, PReLU); otherwise as a custom op with no FLOPs, so it contributes
+    its parameters and tensors but no compute.
+    """
+
+    def wrapped(inputs: Any, *args: Any, **kwargs: Any) -> Any:
+        output = call(inputs, *args, **kwargs)
+        weights = list(layer.weights)
+        if not weights or not hasattr(inputs, "shape") or not hasattr(output, "shape"):
+            return output
+        in_shape, out_shape = shape(inputs), shape(output)
+        attrs: dict[str, Any] = {
+            # Like the tracked layers, weights are counted at the input's precision.
+            "parameter_bytes": sum(_parameter_count_of(weight) for weight in weights)
+            * inputs.dtype.size,
+            "parameter_id": id(weights[0]),
+        }
+        if in_shape == out_shape:
+            kind: OperationKind = "elementwise"
+        else:
+            kind, attrs["flops"] = "custom", 0
+        captured.append(
+            Operation(layer.name, kind, (in_shape,), out_shape, inputs.dtype.size, attrs)
+        )
+        return output
+
+    return wrapped
+
+
+def _parameter_count_of(weight: Any) -> int:
+    count = 1
+    for dim in weight.shape:
+        count *= int(dim)
+    return count
 
 
 def _layer_types(tf: Any, *names: str) -> tuple[type[Any], ...]:
@@ -248,6 +284,9 @@ class TensorFlowAdapter(FrameworkAdapter):
         )
         for layer in layers:
             if not isinstance(layer, tracked_types):
+                if not hasattr(layer, "layers") and (layer.weights or not layer.built):
+                    original_calls.append((layer, layer.call))
+                    layer.call = _weighted_layer_recorder(layer, layer.call, captured, shape)
                 continue
             previous_call = layer.call
 

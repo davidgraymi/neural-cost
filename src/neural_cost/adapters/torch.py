@@ -721,7 +721,9 @@ class TorchAdapter(FrameworkAdapter):
 
         The returned samples include profiler overhead; ``benchmark``
         times a separate, unprofiled loop.  Device time is the self time of
-        each op, so nested ops are counted once.  CPU peak memory is the
+        each op, so nested ops are counted once.  On MPS the profiler sees only
+        host-side op time, so device time is ``None`` there; ``benchmark``
+        reports GPU time from ``torch.mps.Event`` pairs instead.  CPU peak memory is the
         high-water mark of the profiler's allocation timeline on top of the
         parameters and inputs that were live before the first iteration.
         """
@@ -753,6 +755,7 @@ class TorchAdapter(FrameworkAdapter):
                 samples.append((perf_counter_ns() - start) / 1_000_000_000)
         events = trace.events()
         peak = allocated = reserved = None
+        device_time: float | None
         if kind == "cuda":
             peak = torch.cuda.max_memory_allocated(device)
             allocated = torch.cuda.memory_allocated(device)
@@ -761,7 +764,8 @@ class TorchAdapter(FrameworkAdapter):
         elif kind == "mps":
             allocated = torch.mps.current_allocated_memory()
             reserved = torch.mps.driver_allocated_memory()
-            device_time = _trace_cpu_seconds(events)  # host-side op time; benchmark() uses GPU time
+            # The profiler records only host-side dispatch on MPS, not GPU time.
+            device_time = None
             event_count = len(events)
         else:
             high_water = _cpu_allocation_high_water(trace)

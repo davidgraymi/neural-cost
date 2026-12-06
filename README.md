@@ -5,7 +5,7 @@
 [![CI](https://github.com/davidgraymi/neural-cost/actions/workflows/ci.yml/badge.svg)](https://github.com/davidgraymi/neural-cost/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/davidgraymi/neural-cost/badges/coverage.json)](https://github.com/davidgraymi/neural-cost/actions/workflows/ci.yml)
 [![Typed](https://img.shields.io/badge/typing-py.typed-blue)](https://peps.python.org/pep-0561/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/neural-cost.svg?color=blue&label=Downloads)](https://pypi.org/project/neural-cost/)
 
 **Find out how far your neural network runs from the limit of your hardware, in PyTorch, JAX or TensorFlow.**
@@ -81,4 +81,4 @@ See [Install the agent skill](https://davidmgray.com/neural-cost/docs/how-to/age
 
 ## Contributing
 
-See the [contributing guide](https://davidmgray.com/neural-cost/docs/how-to/contributing/). Licensed under [MIT](https://github.com/davidgraymi/neural-cost/blob/main/LICENSE).
+See the [contributing guide](https://davidmgray.com/neural-cost/docs/how-to/contributing/). Licensed under [Apache 2.0](https://github.com/davidgraymi/neural-cost/blob/main/LICENSE).
