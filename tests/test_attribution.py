@@ -71,6 +71,14 @@ def test_peak_derate_matches_calibration_ratio():
     assert attr.component("peak_derate").seconds == pytest.approx(floor, rel=1e-6)
 
 
+def test_calibration_above_peak_is_clamped():
+    op = [Operation("fc", "linear", ((512, 4096), (4096, 4096)), (512, 4096))]
+    cal = HardwareCalibration(2e12, 1e11)  # faster than the spec says
+    attr = attribute_gap(op, M(1.0), HW, cal)
+    assert any("clamped to peak" in w for w in attr.warnings)
+    assert attr.component("peak_derate").seconds == pytest.approx(0.0, abs=1e-12)
+
+
 def test_dispatch_dominated_workload_gets_dispatch_recommendation():
     ops = [Operation(f"e{i}", "elementwise", ((8,),), (8,)) for i in range(50)]
     cal = HardwareCalibration(1e12, 1e11, dispatch_seconds=10e-6)
