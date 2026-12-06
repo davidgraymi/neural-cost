@@ -18,12 +18,19 @@ components that sum exactly to the median:
 | `residual` | Composition effects: framework glue, uncaptured ops, cache interference |
 
 ```python
+import torch
 from neural_cost import attribute_gap, detect_hardware
 from neural_cost.adapters import TorchAdapter
 
+device = "cpu"  # or "cuda" or "mps"
+model = torch.nn.Sequential(
+    torch.nn.Linear(1024, 4096), torch.nn.GELU(), torch.nn.Linear(4096, 1024)
+).to(device)
+inputs = (torch.randn(64, 1024, device=device),)
+
 adapter = TorchAdapter(use_profiler=False)            # skip the extra profiled pass
-hardware, _ = detect_hardware()
-calibration = adapter.calibrate("mps")                 # size-dependent FLOP/s + bandwidth curves,
+hardware, _ = detect_hardware(device=device)
+calibration = adapter.calibrate(device)                # size-dependent FLOP/s + bandwidth curves,
                                                        # dispatch and sync latency
 ops = adapter.operations(model, inputs)
 measurement = adapter.benchmark(model, *inputs, repeats=30)
@@ -33,7 +40,7 @@ attribution = attribute_gap(
     ops, measurement, hardware, calibration,
     kernel_count=len(kernels),
     extra_kernels=[(k.bytes, k.python_dispatch) for k in kernels if not k.heavy],
-    isolated_seconds=adapter.replay(ops, "mps"),       # each op timed alone at its exact shape
+    isolated_seconds=adapter.replay(ops, device),      # each op timed alone at its exact shape
     assume_fusion=False,                               # eager execution
 )
 print(attribution.render())

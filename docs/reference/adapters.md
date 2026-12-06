@@ -73,6 +73,7 @@ It recurses into `scan` (scaled by its static length), `cond` (most expensive br
 and `while_loop`. A counted `while i < N` loop with literal bounds is inferred; for
 data-dependent loops (tree search, environment rollouts) supply the trip count:
 
+<!-- test: skip (fragment: needs your own search function) -->
 ```python
 adapter = JaxAdapter(trip_counts={0: 16}, default_trip_count=8)
 ops = adapter.operations(search_fn, (obs, params))
@@ -109,6 +110,7 @@ After `operations()`, `JaxAdapter` (jaxpr equations) and `TorchAdapter`
 (executed leaf modules) record a `Coverage`. Pass it to `analyze_gap`, or use
 `profile_model` + `analyze_model_gap`, which pass it for you:
 
+<!-- test: skip (fragment: needs your own function) -->
 ```python
 adapter = JaxAdapter()
 ops = adapter.operations(fn, (obs, params))
@@ -134,6 +136,7 @@ operation names with their name scope (`jax.named_scope`, Flax module
 names), and `group_by_scope=True` sums each scope, which shows whether
 normalization layers or convolutions drive the traffic:
 
+<!-- test: skip (fragment: continues the example above) -->
 ```python
 print(gap.render(top=5, group_by_scope=True))
 #   top 5 of 6 scopes by share of lower bound:

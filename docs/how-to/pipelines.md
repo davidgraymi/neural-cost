@@ -9,6 +9,7 @@ scales it by its call count, and compares the sum with an end-to-end
 measurement. The difference is reported as unexplained time (dispatch, loop
 overhead, transfers):
 
+<!-- test: skip (fragment: needs your own pipeline stages) -->
 ```python
 from neural_cost import Pipeline, Stage
 from neural_cost.adapters import JaxAdapter

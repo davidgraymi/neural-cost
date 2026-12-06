@@ -12,7 +12,7 @@ Pass a model ID or a path to a `config.json`. Only the config is downloaded, nev
 weights:
 
 ```bash
-neural-cost profile meta-llama/Meta-Llama-3-8B
+neural-cost profile mistralai/Mistral-7B-v0.1
 ```
 
 Add `--plot` to save a roofline chart:

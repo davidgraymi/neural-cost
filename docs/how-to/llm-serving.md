@@ -71,6 +71,8 @@ Acceptance is rarely uniform: later draft positions are accepted less often, and
 ```python
 from neural_cost import acceptance_profile_from_lengths
 
+# Accepted draft tokens per verification step, measured from your serving logs
+observed_accepted_lengths = [4, 3, 1, 4, 0, 2, 4, 3]
 profile = acceptance_profile_from_lengths(observed_accepted_lengths, gamma=4)
 analysis = analyze_speculative_decoding(
     draft_decode, target_verify, target_decode, hardware, gamma=4, acceptance_rate=profile
@@ -95,11 +97,19 @@ paged_cost = estimate_paged_attention(
     num_kv_heads=8,  # Grouped-Query Attention (GQA)
     block_size=16,
     num_layers=32,
-    max_model_len=4096,
-    shared_prefix_tokens=128,  # 128-token shared system prompt
+    shared_prefix_len=128,  # 128-token shared system prompt
 )
 
-gap = analyze_paged_attention_gap(paged_cost)
+# Compare with reserving the full 4096-token context for every request
+gap = analyze_paged_attention_gap(
+    paged_cost,
+    max_context_len=4096,
+    batch_size=32,
+    embed_dim=4096,
+    num_heads=32,
+    num_kv_heads=8,
+    num_layers=32,
+)
 print(gap.render())
 # Reports VRAM saved vs contiguous max reservation, fragmentation ratio, and concurrency gain
 ```

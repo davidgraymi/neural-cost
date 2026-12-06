@@ -9,8 +9,14 @@ and configurable optimizer state; use `optimizer_state_multiplier=2` for
 Adam's two moment buffers.
 
 ```python
+import torch
 from neural_cost import profile_model
 from neural_cost.adapters import TorchAdapter
+
+model = torch.nn.Sequential(
+    torch.nn.Linear(1024, 4096), torch.nn.GELU(), torch.nn.Linear(4096, 1024)
+)
+inputs = (torch.randn(64, 1024),)
 
 profile = profile_model(
     model, inputs, TorchAdapter(), training=True, optimizer_state_multiplier=2
