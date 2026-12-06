@@ -2,6 +2,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from typing import Any
 
 # Ensure repo root is importable
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -307,3 +308,20 @@ def test_attribution_amortizes_call_overhead_for_batched_samples() -> None:
 
     assert dispatch(single) == pytest.approx(5e-6)
     assert dispatch(batched) == pytest.approx(0.5e-6)
+
+
+def test_torch_mps_device_time_is_gpu_time_not_profiler_host_time() -> None:
+    torch = pytest.importorskip("torch")
+    if not torch.backends.mps.is_available():
+        pytest.skip("MPS not available")
+    x = torch.randn(256, 256, device="mps")
+
+    def run(a: Any) -> Any:
+        return (a @ a).relu() @ a
+
+    # The profiler sees only host-side dispatch on MPS, so trace() has no device time.
+    assert TorchAdapter().trace(run, x, warmup=1, repeats=2).trace_device_time_seconds is None
+    # benchmark() keeps the GPU time from the torch.mps.Event pairs of the timed loop.
+    meas = TorchAdapter().benchmark(run, x, warmup=1, repeats=3, min_sample_seconds=None)
+    assert meas.trace_device_time_seconds is not None
+    assert 0 < meas.trace_device_time_seconds <= sum(meas.samples_seconds)
