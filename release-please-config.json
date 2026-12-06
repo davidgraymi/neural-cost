@@ -19,7 +19,7 @@
   "packages": {
     ".": {
       "package-name": "neural-cost",
-      "exclude-paths": [".github", "benchmarks", "docs", "examples", "tests"],
+      "exclude-paths": [".github", "benchmarks", "docs", "examples", "tests", "website", "zensical.toml"],
       "extra-files": [
         {
           "type": "toml",

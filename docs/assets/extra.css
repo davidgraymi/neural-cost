@@ -1,0 +1,26 @@
+/* Match the landing page (website/src/styles/global.css): slate background, green accent. */
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: #15803d;
+  --md-primary-fg-color--light: #22c55e;
+  --md-primary-fg-color--dark: #166534;
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: #ffffffb3;
+}
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: #166534;
+  --md-accent-fg-color--transparent: #15803d1a;
+}
+[data-md-color-scheme="default"] {
+  --md-typeset-a-color: #15803d;
+}
+[data-md-color-scheme="slate"] {
+  --md-hue: 222;
+  --md-default-bg-color: #0f172a;
+  --md-code-bg-color: #0b1222;
+  --md-typeset-a-color: #4ade80;
+  --md-accent-fg-color: #4ade80;
+}
+[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
+  --md-primary-fg-color: #131c31;
+  --md-primary-bg-color: #f8fafc;
+}

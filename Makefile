@@ -1,4 +1,4 @@
-.PHONY: format check lint typecheck test coverage bench bench-quick
+.PHONY: format check lint typecheck test coverage bench bench-quick docs docs-serve
 
 format:
 	uv run --extra dev python scripts/format.py
@@ -18,9 +18,19 @@ test:
 coverage:
 	uv run --extra dev python -m pytest tests/ --cov --cov-report=term-missing:skip-covered
 
-# Every benchmark suite, framework and device (see docs/src/content/docs/benchmarks.md).
+# Every benchmark suite, framework and device (see docs/how-to/benchmarks.md).
 bench:
 	uv run python benchmarks/run.py
 
 bench-quick:
 	uv run python benchmarks/run.py --quick
+
+# Documentation site (zensical.toml). Zensical runs from uvx, not uv.lock; keep this
+# version in step with .github/workflows/pages.yml.
+ZENSICAL = uvx --from zensical==0.1.5 zensical
+
+docs:
+	$(ZENSICAL) build --clean --strict
+
+docs-serve:
+	$(ZENSICAL) serve

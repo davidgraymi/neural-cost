@@ -13,7 +13,7 @@ An optional hand-written `NOTES.md` in a run folder (diagnoses of anomalies,
 upstream issues) is copied into that run's `REPORT.md`.
 
 `<machine>/LATEST` names the newest run. See
-`docs/src/content/docs/benchmarks.md` for the schema and how to produce new
+`docs/how-to/benchmarks.md` for the schema and how to produce new
 results, including free CUDA runs on Colab or Kaggle.
 
 ## Current results

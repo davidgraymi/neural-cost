@@ -218,8 +218,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Astro site (docs/)
-docs/node_modules/
-docs/dist/
-docs/.astro/
-!docs/src/lib/
+# Astro landing page (website/)
+website/node_modules/
+website/dist/
+website/.astro/
+!website/src/lib/

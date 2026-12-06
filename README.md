@@ -19,7 +19,7 @@ pip install "neural-cost[torch]"   # or: uv add "neural-cost[torch]"
 ```
 
 The core package has **zero dependencies**. Frameworks are optional extras:
-`[torch]`, `[jax]`, `[tensorflow]` ([all options](https://davidmgray.com/neural-cost/docs/installation/)).
+`[torch]`, `[jax]`, `[tensorflow]` ([all options](https://davidmgray.com/neural-cost/docs/how-to/installation/)).
 
 ## Quickstart
 
@@ -63,10 +63,10 @@ neural-cost profile --arch transformer --seq-len 2048 --embed-dim 4096 --num-lay
 
 | You want to | Start here |
 |---|---|
-| **Learn** by profiling a first model | [Your first gap analysis](https://davidmgray.com/neural-cost/docs/getting-started/) |
-| **Do** a specific task | [Install](https://davidmgray.com/neural-cost/docs/installation/) · [Attribute the gap](https://davidmgray.com/neural-cost/docs/attribution/) · [Detect hardware](https://davidmgray.com/neural-cost/docs/hardware/) · [Profile memory](https://davidmgray.com/neural-cost/docs/memory/) · [LLM serving](https://davidmgray.com/neural-cost/docs/llm-serving/) · [Distributed training](https://davidmgray.com/neural-cost/docs/distributed/) · [Hugging Face models](https://davidmgray.com/neural-cost/docs/huggingface/) · [Pipelines](https://davidmgray.com/neural-cost/docs/pipelines/) · [Benchmarks](https://davidmgray.com/neural-cost/docs/benchmarks/) |
-| **Look up** details | [CLI](https://davidmgray.com/neural-cost/docs/cli/) · [Framework adapters](https://davidmgray.com/neural-cost/docs/adapters/) · [Operations](https://davidmgray.com/neural-cost/docs/operations/) |
-| **Understand** the model and its limits | [Concepts and current scope](https://davidmgray.com/neural-cost/docs/concepts/) · [Validation results](https://davidmgray.com/neural-cost/docs/validation/) |
+| **Learn** by profiling a first model | [Your first gap analysis](https://davidmgray.com/neural-cost/docs/tutorials/getting-started/) |
+| **Do** a specific task | [Install](https://davidmgray.com/neural-cost/docs/how-to/installation/) · [Attribute the gap](https://davidmgray.com/neural-cost/docs/how-to/attribution/) · [Detect hardware](https://davidmgray.com/neural-cost/docs/how-to/hardware/) · [Profile memory](https://davidmgray.com/neural-cost/docs/how-to/memory/) · [LLM serving](https://davidmgray.com/neural-cost/docs/how-to/llm-serving/) · [Distributed training](https://davidmgray.com/neural-cost/docs/how-to/distributed/) · [Hugging Face models](https://davidmgray.com/neural-cost/docs/how-to/huggingface/) · [Pipelines](https://davidmgray.com/neural-cost/docs/how-to/pipelines/) · [Benchmarks](https://davidmgray.com/neural-cost/docs/how-to/benchmarks/) |
+| **Look up** details | [CLI](https://davidmgray.com/neural-cost/docs/reference/cli/) · [Framework adapters](https://davidmgray.com/neural-cost/docs/reference/adapters/) · [Operations](https://davidmgray.com/neural-cost/docs/reference/operations/) |
+| **Understand** the model and its limits | [Concepts and current scope](https://davidmgray.com/neural-cost/docs/explanation/concepts/) · [Validation results](https://davidmgray.com/neural-cost/docs/explanation/validation/) |
 
 ## AI coding agents
 
@@ -77,8 +77,8 @@ neural-cost skill --install ~/.claude/skills   # Claude Code; or .claude/skills 
 neural-cost skill --agents-md                  # print as an AGENTS.md section
 ```
 
-See [Install the agent skill](https://davidmgray.com/neural-cost/docs/agent-skill/).
+See [Install the agent skill](https://davidmgray.com/neural-cost/docs/how-to/agent-skill/).
 
 ## Contributing
 
-See the [contributing guide](https://davidmgray.com/neural-cost/docs/contributing/). Licensed under [MIT](https://github.com/davidgraymi/neural-cost/blob/main/LICENSE).
+See the [contributing guide](https://davidmgray.com/neural-cost/docs/how-to/contributing/). Licensed under [MIT](https://github.com/davidgraymi/neural-cost/blob/main/LICENSE).

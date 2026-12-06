@@ -39,8 +39,9 @@ def test_readme_links_work_on_pypi():
 
 
 def test_readme_docs_links_name_existing_pages():
-    pages = {p.stem for p in (ROOT / "docs" / "src" / "content" / "docs").glob("*.md")}
-    linked = set(re.findall(r"davidmgray\.com/neural-cost/docs/([\w-]+)/", README))
+    docs = ROOT / "docs"
+    pages = {p.relative_to(docs).with_suffix("").as_posix() for p in docs.glob("*/*.md")}
+    linked = set(re.findall(r"davidmgray\.com/neural-cost/docs/([\w-]+/[\w-]+)/", README))
     assert linked and linked <= pages, linked - pages
 
 
