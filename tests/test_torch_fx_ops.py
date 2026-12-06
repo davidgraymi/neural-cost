@@ -51,3 +51,29 @@ def test_functional_and_module_operations():
     bare_rms = [op for op in ops if op.name == "bare_rms"]
     assert bare_rms and "parameter_bytes" not in bare_rms[0].attrs
     assert "linear" not in kinds and "conv" not in kinds
+
+
+class AttributeParameters(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.pos = torch.nn.Parameter(torch.ones(4, 8))
+        self.scale = torch.nn.Parameter(torch.ones(8))
+        self.register_buffer("offset", torch.zeros(8))
+        self.lin = torch.nn.Linear(8, 8)
+
+    def forward(self, x):
+        y = self.lin(self.pos.reshape(4, 8))  # reaches the weighted module through a view
+        y = y + self.lin.bias  # already counted by the module
+        # Two uncaptured paths from one parameter that meet again before the output.
+        z = torch.cat((self.scale.reshape(8), self.scale.view(8)))
+        return y, z, self.offset  # a buffer, not a parameter
+
+
+def test_parameters_read_through_get_attr():
+    ops = get_adapter("torch-fx").operations(AttributeParameters(), (torch.ones(2, 4, 8),))
+    (linear,) = [op for op in ops if op.kind == "linear"]
+    assert linear.attrs["parameter_bytes"] == (8 * 8 + 8) * 4 + 4 * 8 * 4
+
+
+def test_graph_without_captured_operations_falls_back_to_hooks():
+    assert get_adapter("torch-fx").operations(torch.nn.Identity(), (torch.ones(2, 3),)) == []

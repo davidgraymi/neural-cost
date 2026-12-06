@@ -133,3 +133,32 @@ def test_profiled_device_time(monkeypatch):
     monkeypatch.setattr(xspace, "read_trace_dir", lambda log_dir, parser: busy)
     traced = tf_adapter._profile_device_time(tf, lambda: None, (), {}, 2, lambda out: None)
     assert traced is busy
+
+
+class _Weighted(layers.Layer):
+    """A custom layer the adapter has no formula for, with a weight that changes the shape."""
+
+    def build(self, input_shape):
+        self.w = self.add_weight(shape=(input_shape[-1],), initializer="ones")
+
+    def call(self, x):
+        return tf.reduce_sum(x * self.w, axis=-1, keepdims=True)
+
+
+class _Weightless(layers.Layer):
+    def call(self, x):
+        return x * 2
+
+
+def test_untracked_custom_layers():
+    model = tf.keras.Sequential([_Weightless(), _Weighted()])
+    model(tf.ones((2, 4)))  # built first: building calls custom layers once more
+    ops = TensorFlowAdapter().operations(model, (tf.ones((2, 4)),))
+    (custom,) = ops
+    assert custom.kind == "custom" and custom.attrs["flops"] == 0
+    assert custom.attrs["parameter_bytes"] == 4 * 4
+
+
+def test_unbuilt_custom_layer_without_weights_is_not_recorded():
+    model = tf.keras.Sequential([_Weightless()])  # unbuilt, so its weights are not known yet
+    assert TensorFlowAdapter().operations(model, (tf.ones((2, 4)),)) == []

@@ -176,7 +176,7 @@ def test_mps_timing_and_trace(fake_mps, monkeypatch):
     monkeypatch.setattr(torch.profiler, "profile", _FakeProfile)
     traced = adapter.trace(_work, torch.ones(4), warmup=0, repeats=1)
     assert traced.allocated_memory_bytes == 100 and traced.trace_event_count == 1
-    assert traced.trace_device_time_seconds == pytest.approx(1e-3)
+    assert traced.trace_device_time_seconds is None  # the profiler sees only host dispatch
 
 
 def test_mps_high_water(monkeypatch):
@@ -315,3 +315,23 @@ def test_tracing_without_sdpa_or_rmsnorm(monkeypatch):
     monkeypatch.delattr(torch.nn, "RMSNorm", raising=False)
     ops = TorchAdapter().operations(torch.nn.Linear(4, 4), (torch.ones(2, 4),))
     assert [o.kind for o in ops] == ["linear"]
+
+
+def test_live_bytes_follows_wrappers_buffers_and_empty_cells():
+    import functools
+
+    norm = torch.nn.BatchNorm1d(4)
+
+    def make():
+        def inner(x):
+            return norm(x) + later
+
+        return inner
+        later = 1  # makes ``later`` a (never filled) closure cell
+
+    @functools.wraps(make())
+    def wrapper(x):
+        return x
+
+    expected = sum(t.untyped_storage().nbytes() for t in (*norm.parameters(), *norm.buffers()))
+    assert _torch_timing._live_bytes(torch, wrapper, (), {}) >= expected
