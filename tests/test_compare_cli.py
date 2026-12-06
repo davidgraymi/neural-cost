@@ -18,6 +18,8 @@ FAST = ["--warmup", "1", "--repeats", "2"]
 @pytest.fixture
 def tiny(monkeypatch):
     """Shrink the workloads and skip the bandwidth benchmark."""
+    if not compare_cmd.available_adapters():
+        pytest.skip("needs torch, jax or tensorflow")
     monkeypatch.setattr(compare_cmd, "SHAPES", [(2, 8, 8)])
     hw = HardwareSpec("Fake", peak_flops=1e12, memory_bandwidth=1e11)
     detection = SimpleNamespace(source="test", measured_bandwidth_gb_s=12.5)
@@ -39,8 +41,9 @@ def test_compare_json(tiny, capsys):
     assert {r["shape_label"] for r in payload["results"]} == {"2×8→8"}
 
 
-def test_compare_without_frameworks(tiny, monkeypatch, capsys):
+def test_compare_without_frameworks(monkeypatch, capsys):
     monkeypatch.setattr(compare_cmd, "available_adapters", list)
+    monkeypatch.setattr(compare_cmd, "detect_hardware", lambda **_: (None, None))
     with pytest.raises(SystemExit) as exc:
         main(["compare", "--json"])
     assert exc.value.code == 1
@@ -93,6 +96,7 @@ def test_print_results_over_roofline_and_multiple_frameworks(capsys):
 
 
 def test_compare_main_success_without_measured_bandwidth(tiny, monkeypatch, capsys):
+    pytest.importorskip("torch")
     hw = HardwareSpec("Fake", peak_flops=1e12, memory_bandwidth=1e11)
     detection = SimpleNamespace(source="spec sheet", measured_bandwidth_gb_s=None)
     monkeypatch.setattr(compare_cmd, "detect_hardware", lambda **_: (hw, detection))
