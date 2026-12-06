@@ -55,3 +55,25 @@ def test_available_adapters_returns_list():
     adapters = available_adapters()
     assert isinstance(adapters, list)
     assert all(isinstance(a, str) for a in adapters)
+
+
+def test_missing_framework_package(monkeypatch):
+    import importlib.util
+
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    with pytest.raises(ImportError, match="not installed"):
+        get_adapter("torch")
+    assert available_adapters() == []
+
+
+def test_base_adapter_profile_and_benchmark():
+    from neural_cost import Operation
+    from neural_cost.adapters.base import FrameworkAdapter
+
+    class Minimal(FrameworkAdapter):
+        def operations(self, model, example_inputs):
+            return [Operation("fc", "linear", ((2, 4), (4, 4)), (2, 4))]
+
+    assert Minimal().profile(None, ()).cost.flops > 0
+    measurement = Minimal().benchmark(lambda x, y=0: x + y, 1, y=2, warmup=0, repeats=3)
+    assert len(measurement.samples_seconds) == 3

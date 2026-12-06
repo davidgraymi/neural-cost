@@ -71,8 +71,7 @@ class BackendComparison:
         base, other = by_name.get(self.baseline), by_name.get(platform)
         if base is None or other is None or not base.ok or not other.ok:
             return None
-        if base.median_seconds is None or other.median_seconds is None:  # implied by ok
-            return None
+        assert base.median_seconds is not None and other.median_seconds is not None  # by ok
         return base.median_seconds / other.median_seconds
 
     def fastest(self) -> BackendResult | None:

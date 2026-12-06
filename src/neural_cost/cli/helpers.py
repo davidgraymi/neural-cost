@@ -81,23 +81,23 @@ def parse_dtype_bytes(dtype_str: str) -> int:
 def format_bytes(b: float) -> str:
     """Format bytes as human-readable string (e.g. 16.00 GB)."""
     val = float(b)
-    for unit in ["B", "KB", "MB", "GB", "TB", "PB"]:
-        if abs(val) < 1024.0 or unit == "PB":
-            if unit == "B":
-                return f"{int(val)} B"
-            return f"{val:.2f} {unit}"
+    if abs(val) < 1024.0:
+        return f"{int(val)} B"
+    for unit in ["KB", "MB", "GB", "TB"]:
         val /= 1024.0
-    return f"{b} B"
+        if abs(val) < 1024.0:
+            return f"{val:.2f} {unit}"
+    return f"{val / 1024.0:.2f} PB"
 
 
 def format_flops(f: float) -> str:
     """Format FLOPs or FLOP/s as human-readable string (e.g. 989.00 TFLOP/s)."""
     val = float(f)
-    for unit in ["FLOP", "KFLOP", "MFLOP", "GFLOP", "TFLOP", "PFLOP", "EFLOP"]:
-        if abs(val) < 1e3 or unit == "EFLOP":
+    for unit in ["FLOP", "KFLOP", "MFLOP", "GFLOP", "TFLOP", "PFLOP"]:
+        if abs(val) < 1e3:
             return f"{val:.2f} {unit}"
         val /= 1e3
-    return f"{f:.2e} FLOP"
+    return f"{val:.2f} EFLOP"
 
 
 def resolve_hardware(

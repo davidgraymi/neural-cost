@@ -446,10 +446,8 @@ def _collapse_attention(
         return leaf
 
     for first, piece in members.items():
-        leaves = [records[p] for p in piece]
-        if any(leaf is None for leaf in leaves) or ops[first] is None:
-            continue
-        softmax = [leaf for leaf in leaves if leaf is not None]
+        # Fused pieces hold translated leaves only (``_fuse`` builds them from runs).
+        softmax = [leaf for p in piece if (leaf := records[p]) is not None]
         if not any(leaf.primitive == "exp" for leaf in softmax):
             continue
         result = softmax[-1].output
@@ -467,13 +465,14 @@ def _collapse_attention(
         if len(candidates) != 1:
             continue
         a_pos, b_pos = candidates[0], consumers[0]
-        scores_leaf, values_leaf = records[a_pos], matmul_at(b_pos)
-        if scores_leaf is None or values_leaf is None or values_leaf.contraction is None:
+        scores_leaf, values_leaf = matmul_at(a_pos), matmul_at(b_pos)
+        if values_leaf is None:  # e.g. the probabilities multiply a weight
             continue
+        assert scores_leaf is not None  # a candidate
         scores = scores_leaf.output
         if scores in escaped or any(piece_of.get(user) != first for user in uses.get(scores, [])):
             continue
-        assert scores_leaf.contraction is not None
+        assert scores_leaf.contraction is not None and values_leaf.contraction is not None
         batch, q_len, kv_len, head_dim = scores_leaf.contraction
         v_batch, _, _, v_contract = values_leaf.contraction
         repeat = _repeat(scores_leaf.op)
@@ -485,13 +484,11 @@ def _collapse_attention(
         ):
             continue
         value_key = next(key for key in values_leaf.inputs if key != result)
-        if value_key not in shapes or any(key not in shapes for key in outside):
-            continue
         value_dim = numel(values_leaf.op.output) // (batch * q_len) if batch * q_len else 0
         q_shape, k_shape = scores_leaf.op.inputs
         lead = q_shape[0] if q_shape and batch % q_shape[0] == 0 else 1
         if value_dim <= 0 or value_dim * batch * q_len != numel(values_leaf.op.output):
-            continue
+            continue  # pragma: no cover - p·v has (batch, q_len) leading by construction
         heads = batch // lead
         attrs: dict[str, Any] = {
             "num_heads": heads,
@@ -502,9 +499,8 @@ def _collapse_attention(
         }
         if repeat > 1:
             attrs["repeat"] = repeat
-        value_shape = shapes[value_key][0]
-        if len(values_leaf.op.inputs) == len(values_leaf.inputs):
-            value_shape = values_leaf.op.inputs[values_leaf.inputs.index(value_key)]
+        # dot_general operands are never literals, so the shapes align with the keys.
+        value_shape = values_leaf.op.inputs[values_leaf.inputs.index(value_key)]
         extra = [shapes[key][0] for key in outside if key != scores]  # e.g. a mask
         scope = _common_scope(scores_leaf.scope, values_leaf.scope) or ""
         for leaf in softmax:
@@ -945,13 +941,11 @@ class JaxAdapter(FrameworkAdapter):
             lhs, rhs = input_shapes
             if not 3 <= len(lhs) <= 5 or len(rhs) != len(lhs) or len(output_shape) != len(lhs):
                 return None
-            numbers = equation.params.get("dimension_numbers")
-            if numbers is not None and hasattr(numbers, "lhs_spec"):
-                lhs = tuple(lhs[i] for i in numbers.lhs_spec)
-                rhs = tuple(rhs[i] for i in numbers.rhs_spec)
-                out = tuple(output_shape[i] for i in numbers.out_spec)
-            else:
-                out = output_shape
+            # ``lax.conv_general_dilated`` always records explicit dimension numbers.
+            numbers = equation.params["dimension_numbers"]
+            lhs = tuple(lhs[i] for i in numbers.lhs_spec)
+            rhs = tuple(rhs[i] for i in numbers.rhs_spec)
+            out = tuple(output_shape[i] for i in numbers.out_spec)
             attrs = dict(base_attrs)
             attrs["groups"] = int(equation.params.get("feature_group_count", 1))
             # ``lax.conv_transpose`` dilates the input with zeros; multiplying
@@ -981,14 +975,11 @@ class JaxAdapter(FrameworkAdapter):
                 )
             )
         elif primitive == "dynamic_update_slice" or primitive.startswith("scatter"):
+            # Operands: (operand, update, *indices) and (operand, indices, updates).
             if primitive == "dynamic_update_slice":
-                if len(input_shapes) < 2:
-                    return None
                 operand, updates = input_shapes[0], input_shapes[1] or (1,)
                 index_vars = equation.invars[2:]
             else:
-                if len(input_shapes) < 3:
-                    return None
                 operand, updates = input_shapes[0], input_shapes[2] or (1,)
                 index_vars = equation.invars[1:2]
             attrs = dict(base_attrs)

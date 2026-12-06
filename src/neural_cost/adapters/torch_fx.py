@@ -72,22 +72,17 @@ class TorchFxAdapter(TorchAdapter):
             }
 
         def get_shape(val: Any) -> tuple[int, ...] | None:
-            if hasattr(val, "shape"):
-                return tuple(int(d) for d in val.shape)
+            # Tensors reach the graph as nodes (constants become get_attr nodes),
+            # and ShapeProp records their metadata; other arguments have no shape.
             if isinstance(val, torch.fx.Node) and "tensor_meta" in val.meta:
                 meta = val.meta["tensor_meta"]
-                if hasattr(meta, "shape"):
+                if hasattr(meta, "shape"):  # a tuple output carries a tuple of metadata
                     return tuple(int(d) for d in meta.shape)
             return None
 
-        def get_dtype_bytes(val: Any) -> int:
-            if hasattr(val, "dtype"):
-                return val.element_size() if hasattr(val, "element_size") else 4
-            if isinstance(val, torch.fx.Node) and "tensor_meta" in val.meta:
-                meta = val.meta["tensor_meta"]
-                if hasattr(meta, "dtype"):
-                    return torch.empty((), dtype=meta.dtype).element_size()
-            return 4
+        def get_dtype_bytes(node: Any) -> int:
+            # Only called for nodes ``get_shape`` found tensor metadata for.
+            return torch.empty((), dtype=node.meta["tensor_meta"].dtype).element_size()
 
         for node in gm.graph.nodes:
             if node.op == "call_module" and isinstance(
@@ -103,7 +98,7 @@ class TorchFxAdapter(TorchAdapter):
 
             if node.op == "call_module":
                 mod = modules.get(str(node.target))
-                if mod is None:
+                if mod is None:  # pragma: no cover - symbolic_trace targets named submodules
                     continue
                 in_shapes = tuple(s for s in (get_shape(arg) for arg in node.args) if s is not None)
                 if isinstance(mod, torch.nn.Linear):

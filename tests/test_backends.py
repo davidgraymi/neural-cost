@@ -98,3 +98,79 @@ def test_cli_compare_platforms_json(target, capsys):
 
     no_platforms = build_parser().parse_args(["compare", f"{target}:build"])
     assert no_platforms.func(no_platforms) == 2
+
+
+KWARGS_TARGET = """
+def build():
+    import jax.numpy as jnp
+    return (lambda x, scale: x * scale), (jnp.ones(4),), {"scale": 2.0}
+"""
+
+
+def _run_main(target, *extra, capsys):
+    from neural_cost import backends
+
+    backends.main([str(target), "--warmup", "0", "--repeats", "1", *extra])
+    return json.loads(capsys.readouterr().out)
+
+
+def test_worker_in_process_with_roofline(target, capsys):
+    payload = _run_main(f"{target}:build", capsys=capsys)
+    assert payload["coverage"] == 1.0
+    assert payload["bottleneck"] in {"compute", "memory"}
+
+
+def test_worker_in_process_variants(target, tmp_path, monkeypatch, capsys):
+    from neural_cost.adapters import JaxAdapter
+    from neural_cost.operations import Operation
+
+    kwargs_target = tmp_path / "kw.py"
+    kwargs_target.write_text(textwrap.dedent(KWARGS_TARGET))
+    payload = _run_main(f"{kwargs_target}:build", capsys=capsys)
+    assert "efficiency" not in payload  # keyword arguments skip the roofline
+
+    payload = _run_main(f"{target}:build", "--no-roofline", capsys=capsys)
+    assert "efficiency" not in payload and payload["hardware_name"]
+
+    def broken_trace(self, function, args):
+        raise RuntimeError("untraceable")
+
+    monkeypatch.setattr(JaxAdapter, "operations", broken_trace)
+    assert "efficiency" not in _run_main(f"{target}:build", capsys=capsys)
+
+    one_op = Operation("mm", "matmul", ((8, 16), (16, 16)), (8, 16))
+    monkeypatch.setattr(JaxAdapter, "operations", lambda self, function, args: [one_op])
+    payload = _run_main(f"{target}:build", capsys=capsys)
+    assert "efficiency" in payload and "coverage" not in payload
+
+    def no_hardware(self, *args, **kwargs):
+        raise RuntimeError("no spec")
+
+    monkeypatch.setattr(JaxAdapter, "hardware", no_hardware)
+    payload = _run_main(f"{target}:build", capsys=capsys)
+    assert payload["error"] == "hardware detection failed: no spec"
+
+    with pytest.raises(TypeError, match="must return"):
+        _run_main(f"{target}:bad", capsys=capsys)
+
+
+def test_run_worker_timeout_and_unparseable_output(monkeypatch):
+    import subprocess
+
+    from neural_cost import backends
+
+    commands = []
+
+    def timeout(command, **kwargs):
+        commands.append(command)
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    monkeypatch.setattr(backends.subprocess, "run", timeout)
+    result = compare_backends("t.py:f", ["cpu"], roofline=False, timeout=5)
+    assert result.results[0].error == "timed out after 5 s"
+    assert "--no-roofline" in commands[0]
+
+    completed = subprocess.CompletedProcess([], 1, stdout="{broken\nlog line\n", stderr="")
+    monkeypatch.setattr(backends.subprocess, "run", lambda command, **kwargs: completed)
+    result = compare_backends("t.py:f", ["cpu"])
+    assert result.results[0].error == "worker failed (1): no output"

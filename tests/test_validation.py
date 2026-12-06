@@ -1,3 +1,4 @@
+import dataclasses
 import math
 
 import pytest
@@ -151,3 +152,119 @@ def test_bound_credits_cache_capacity_for_a_spilling_working_set():
     assert warm.lower_bound_seconds == pytest.approx(cold.lower_bound_seconds - cap / 1e10)
     off = ValidationCase.from_operations("w", ops, 1e-3, cached, cache_aware=False)
     assert off.lower_bound_seconds == cold.lower_bound_seconds
+
+
+def test_numerical_edge_cases(monkeypatch):
+    from neural_cost import validation
+    from neural_cost.validation import _geomean, _solve
+
+    assert spearman([1, 1, 2], [1, 2, 3]) == pytest.approx(math.sqrt(3) / 2)
+    assert math.isnan(_geomean([0.0, -1.0]))
+    assert _solve([[0.0]], [1.0]) is None
+    assert nnls([], []) == []
+    # A singular subproblem drops the column again; with every subproblem
+    # singular, the active-set loop runs out of iterations and returns zeros.
+    monkeypatch.setattr(validation, "_solve", lambda matrix, rhs: None)
+    assert nnls([[1.0, 0.0], [0.0, 1.0]], [1.0, 2.0]) == [0.0, 0.0]
+    monkeypatch.undo()
+    with pytest.raises(ValueError, match="at least one case"):
+        fit_cost_model([])
+    with pytest.raises(ValueError, match="no cases"):
+        validate_lower_bound([])
+
+
+def test_fused_case_with_calibration():
+    from neural_cost import HardwareCalibration
+
+    cal = HardwareCalibration(1e11, 1e10, dispatch_seconds=1e-6, call_overhead_seconds=1e-5)
+    ops = [Operation("fc", "linear", ((64, 64), (64, 64)), (64, 64))]
+    case = ValidationCase.from_operations("f", ops, 1e-3, HW, fused=True, calibration=cal)
+    assert case.calibrated_seconds > cal.call_overhead_seconds
+
+
+def test_report_rendering_with_and_without_optional_scores():
+    full = validate_predictor(_synthetic(), hardware="test")
+    full_with_extras = dataclasses.replace(
+        full,
+        zero_shot_mape=0.1,
+        zero_shot_median_ape=0.1,
+        zero_shot_rank_correlation=1.0,
+        replay_mape=0.2,
+        replay_median_ape=0.2,
+        replay_rank_correlation=1.0,
+    )
+    text = full_with_extras.render()
+    assert "zero-shot" in text and "op-replay" in text and "leave-one-out" in text
+    assert "fit (all data)" in text
+
+    small = validate_predictor(
+        [
+            ValidationCase("a", 10, 10, 1, 1e-3, 1e-4, {"tag": {1}}),
+            ValidationCase("b", 1, 1, 1, 1, 0.5),
+        ]
+    )
+    assert small.loo_mape is None
+    small = dataclasses.replace(small, full_model=None)
+    assert "leave-one-out" not in small.render() and "fit (all data)" not in small.render()
+    assert "LOO MAPE" not in small.to_markdown()
+    assert "Fitted call overhead" not in small.to_markdown()
+    assert '"tag": "{1}"' in small.to_json()
+
+
+class _Measurement:
+    median_seconds = 2e-3
+    samples_seconds = (2e-3, 3e-3)
+
+
+class _FakeAdapter:
+    name = "fake"
+
+    def __init__(self):
+        self.benchmarks = 0
+
+    def operations(self, model, inputs):
+        return [Operation("fc", "linear", ((8, 8), (8, 8)), (8, 8))]
+
+    def benchmark(self, runner, *inputs, warmup, repeats):
+        self.benchmarks += 1
+        return _Measurement()
+
+
+class _TracingAdapter(_FakeAdapter):
+    def trace_kernels(self, runner, inputs):
+        from types import SimpleNamespace
+
+        return [
+            SimpleNamespace(bytes=64, python_dispatch=True, heavy=False),
+            SimpleNamespace(bytes=1024, python_dispatch=False, heavy=True),
+        ]
+
+    def replay(self, operations, device):
+        return [1e-3 for _ in operations]
+
+
+class _CountingAdapter(_FakeAdapter):
+    def count_kernels(self, runner, inputs):
+        return 3
+
+
+def test_run_validation_suite_with_each_adapter_capability():
+    from neural_cost import HardwareCalibration
+    from neural_cost.validation import Workload, run_validation_suite
+
+    cal = HardwareCalibration(1e11, 1e10, dispatch_seconds=1e-6, call_overhead_seconds=1e-5)
+    workloads = [Workload("w", model=None, inputs=())]
+
+    tracing = _TracingAdapter()
+    report = run_validation_suite(
+        tracing, workloads, HW, calibration=cal, warmup_seconds=1e-3, repeats=2
+    )
+    assert report.title == "fake" and report.calibration_source == cal.source
+    assert report.cases[0].replay_seconds is not None
+    assert tracing.benchmarks == 2  # one warm-up run, then the measurement
+
+    counting = run_validation_suite(_CountingAdapter(), workloads, HW, title="t")
+    assert counting.cases[0].metadata["min_seconds"] == 2e-3
+
+    plain = run_validation_suite(_FakeAdapter(), [Workload("w", None, (), kernels=1)], HW)
+    assert plain.cases[0].zero_shot_seconds is None
