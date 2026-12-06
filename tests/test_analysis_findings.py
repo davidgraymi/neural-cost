@@ -138,3 +138,12 @@ class TestDistributed:
         assert analysis.bottleneck == "nvlink_intra_node"
         default = analyze_distributed_gap(cost, ClusterTopology(FAST_COMPUTE))
         assert "NVLink" in joined(default)
+
+
+def test_memory_gap_near_static_bound():
+    estimate = MemoryEstimate(1000, 1000, 500, 1000)
+    measurement = Measurement(
+        1e-3, (1e-3,), peak_memory_bytes=estimate.inference_conservative_bytes
+    )
+    analysis = analyze_memory_gap(estimate, measurement)
+    assert "near the conservative static" in joined(analysis)

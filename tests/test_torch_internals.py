@@ -74,7 +74,8 @@ class TestReplay:
         _torch_replay.make_sync(fake, cuda)()
         _torch_replay.make_sync(fake, SimpleNamespace(type="mps"))()
         _torch_timing._synchronizer(fake, cuda)()
-        assert calls == [("cuda", cuda), "mps", ("cuda", cuda)]
+        _torch_timing._synchronizer(fake, SimpleNamespace(type="mps"))()
+        assert calls == [("cuda", cuda), "mps", ("cuda", cuda), "mps"]
 
 
 def test_calibrate_on_an_accelerator_adds_the_largest_matmul():

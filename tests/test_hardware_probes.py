@@ -272,3 +272,27 @@ class TestDetectHardware:
         assert spec.peak_flops == pytest.approx(2 * 3e9 * 2.0)
         assert spec.memory_bandwidth == 30e9
         assert "@" not in result.source
+
+
+class TestCpuClockFromSysctl:
+    def test_tries_keys_in_order(self, monkeypatch):
+        answers = {"hw.cpufrequency_max": OSError(), "hw.perflevel0.cpufrequency_max": ""}
+        answers["hw.cpufrequency"] = "2400000000\n"
+
+        def check_output(command, **kwargs):
+            answer = answers[command[-1]]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        monkeypatch.setattr(hd.shutil, "which", _which("sysctl"))
+        monkeypatch.setattr(hd.subprocess, "check_output", check_output)
+        assert hd._probe_cpu_flops()[1] == 2.4e9
+        assert hd._sysctl_str("hw.cpufrequency") == "2400000000"
+
+    def test_falls_back_when_no_key_answers(self, monkeypatch):
+        monkeypatch.setattr(hd.shutil, "which", _which("sysctl"))
+        monkeypatch.setattr(hd.subprocess, "check_output", lambda *a, **k: "")
+        monkeypatch.setattr(hd.sys, "platform", "linux")
+        monkeypatch.setattr(hd, "_linux_max_clock_hz", lambda: 1e9)
+        assert hd._probe_cpu_flops()[1] == 1e9
