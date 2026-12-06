@@ -26,9 +26,26 @@ SITE = "https://davidmgray.com/neural-cost/docs/"
 
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```\n?", re.DOTALL | re.MULTILINE)
-HIDDEN = re.compile(r"^<!-- test: (?:skip \([^)]*\) |run\n.*?^)-->\n?", re.DOTALL | re.MULTILINE)
 BADGE = re.compile(r"^\[!\[Open in Colab\]\([^)]*\)\]\([^)]*\)\n\n?", re.MULTILINE)
 LINK = re.compile(r"(\]\()([^)#\s]+?\.(?:md|svg|png))(#[^)\s]*)?\)")
+
+
+def _strip_test_markers(text: str) -> str:
+    """Drop the test-only lines: skip markers and hidden ``test: run`` blocks.
+
+    These are the docs' own markers (see tests/test_docs.py), matched line by line.
+    """
+    kept: list[str] = []
+    in_hidden_block = False
+    for line in text.splitlines(keepends=True):
+        stripped = line.strip()
+        if in_hidden_block:
+            in_hidden_block = stripped != "-->"
+        elif stripped == "<!-- test: run":
+            in_hidden_block = True
+        elif not stripped.startswith("<!-- test: skip ("):
+            kept.append(line)
+    return "".join(kept)
 
 
 def _field(frontmatter: str, name: str) -> str:
@@ -77,7 +94,7 @@ def convert(path: Path) -> dict[str, object]:
     assert front is not None, f"{path} has no frontmatter"
     page = path.relative_to(ROOT / "docs").as_posix()
     url = f"{SITE}{page.removesuffix('.md')}/"
-    body = BADGE.sub("", HIDDEN.sub("", text[front.end() :]))
+    body = BADGE.sub("", _strip_test_markers(text[front.end() :]))
     body = _absolute_links(body, page)
 
     cells: list[dict[str, object]] = []
