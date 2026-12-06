@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The file is maintained 
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/); do not edit it by hand.
 
+## [0.22.1](https://github.com/davidgraymi/neural-cost/compare/v0.22.0...v0.22.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* count JAX memory traffic at the same granularity as PyTorch and TensorFlow ([#158](https://github.com/davidgraymi/neural-cost/issues/158)) ([4efa324](https://github.com/davidgraymi/neural-cost/commit/4efa3241fb5bf8d92bc71b508a583649d7ad3254)), closes [#148](https://github.com/davidgraymi/neural-cost/issues/148)
+
+
+### Documentation
+
+* add tutorials for LLM decode speed and gap attribution, with Colab notebooks ([#172](https://github.com/davidgraymi/neural-cost/issues/172)) ([25c0ab6](https://github.com/davidgraymi/neural-cost/commit/25c0ab691db7edd478926f5573b09449c86e27bc))
+* move the docs to Zensical and organize the pages by Diátaxis ([#168](https://github.com/davidgraymi/neural-cost/issues/168)) ([1bda527](https://github.com/davidgraymi/neural-cost/commit/1bda527032f563044092d44e494f3a0de5fa13ff)), closes [#162](https://github.com/davidgraymi/neural-cost/issues/162)
+* shorten the README to a 30-second quickstart and organise the docs with Diátaxis ([#161](https://github.com/davidgraymi/neural-cost/issues/161)) ([311e9c0](https://github.com/davidgraymi/neural-cost/commit/311e9c01540ff8c1746e6bfaadeb5a3750ddf4db))
+* split pages that mix tutorial, how-to, reference and explanation ([#169](https://github.com/davidgraymi/neural-cost/issues/169)) ([579f884](https://github.com/davidgraymi/neural-cost/commit/579f8843c377a5c5b207d8f1425fd79992bb45f8)), closes [#163](https://github.com/davidgraymi/neural-cost/issues/163)
+* standardize docstrings and generate the API reference ([#171](https://github.com/davidgraymi/neural-cost/issues/171)) ([a8bec20](https://github.com/davidgraymi/neural-cost/commit/a8bec20f7c0159b9a2259086a3810ddfbc0d17de)), closes [#164](https://github.com/davidgraymi/neural-cost/issues/164)
+
 ## [0.22.0](https://github.com/davidgraymi/neural-cost/compare/v0.21.1...v0.22.0) (2026-12-03)
 
 
