@@ -394,10 +394,19 @@ class ValidationReport:
     def to_json(self, **kwargs: Any) -> str:
         """Serialise the report to JSON; non-finite numbers become ``null``."""
 
-        def default(value: Any) -> Any:
-            return None if isinstance(value, float) and not math.isfinite(value) else str(value)
+        def finite(value: Any) -> Any:
+            # ``json.dumps`` writes floats itself, so non-finite ones must be replaced
+            # before dumping rather than in a ``default`` hook.
+            if isinstance(value, float):
+                return value if math.isfinite(value) else None
+            if isinstance(value, dict):
+                return {key: finite(item) for key, item in value.items()}
+            if isinstance(value, (list, tuple)):
+                return [finite(item) for item in value]
+            return value
 
-        return json.dumps(self.to_dict(), default=default, **kwargs)
+        kwargs.setdefault("allow_nan", False)
+        return json.dumps(finite(self.to_dict()), default=str, **kwargs)
 
     def render(self) -> str:
         """Return the validation scores as a terminal-friendly report."""

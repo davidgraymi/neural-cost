@@ -1,4 +1,5 @@
 import dataclasses
+import json
 import math
 
 import pytest
@@ -209,6 +210,18 @@ def test_report_rendering_with_and_without_optional_scores():
     assert "LOO MAPE" not in small.to_markdown()
     assert "Fitted call overhead" not in small.to_markdown()
     assert '"tag": "{1}"' in small.to_json()
+
+
+def _reject_constant(name):
+    raise ValueError(f"non-JSON constant {name}")
+
+
+def test_to_json_writes_null_for_non_finite_numbers():
+    report = validate_predictor([ValidationCase("a", 10, 10, 1, 1e-3, 1e-4, {"x": [math.inf]})])
+    assert math.isnan(report.bound_rank_correlation)
+    data = json.loads(report.to_json(), parse_constant=_reject_constant)
+    assert data["bound_rank_correlation"] is None
+    assert data["cases"][0]["metadata"]["x"] == [None]
 
 
 class _Measurement:
