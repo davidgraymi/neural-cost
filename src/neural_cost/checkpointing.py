@@ -74,20 +74,17 @@ def estimate_activation_checkpointing(
     if dtype_bytes <= 0:
         raise ValueError("dtype_bytes must be positive")
 
-    if isinstance(strategy, str):
-        norm = strategy.strip().lower()
-        if norm in ("none", "no", "off"):
-            strat = CheckpointingStrategy.NONE
-        elif norm in ("full", "layer", "all"):
-            strat = CheckpointingStrategy.FULL
-        elif norm in ("selective", "megatron", "flash"):
-            strat = CheckpointingStrategy.SELECTIVE
-        else:
-            raise ValueError(
-                f"Unknown checkpointing strategy '{strategy}'. Choose from 'none', 'full', 'selective'."
-            )
+    norm = strategy.strip().lower()  # a CheckpointingStrategy is a str as well
+    if norm in ("none", "no", "off"):
+        strat = CheckpointingStrategy.NONE
+    elif norm in ("full", "layer", "all"):
+        strat = CheckpointingStrategy.FULL
+    elif norm in ("selective", "megatron", "flash"):
+        strat = CheckpointingStrategy.SELECTIVE
     else:
-        strat = strategy
+        raise ValueError(
+            f"Unknown checkpointing strategy '{strategy}'. Choose from 'none', 'full', 'selective'."
+        )
 
     kv_heads = num_kv_heads if num_kv_heads is not None else num_heads
     inter_dim = intermediate_dim if intermediate_dim is not None else int(embed_dim * 8 / 3)
@@ -184,7 +181,7 @@ def estimate_activation_checkpointing(
         # Entire forward pass is recomputed during backward:
         recompute_flops = fwd_flops
 
-    elif strat == CheckpointingStrategy.SELECTIVE:
+    else:  # CheckpointingStrategy.SELECTIVE
         # Selective checkpointing (Megatron-LM / FlashAttention):
         # We save GEMM inputs & outputs (QKV, OutProj, MLP Gate/Up/Down):
         # - boundary_bytes (layer input)

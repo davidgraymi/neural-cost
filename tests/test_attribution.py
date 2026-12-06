@@ -71,6 +71,14 @@ def test_peak_derate_matches_calibration_ratio():
     assert attr.component("peak_derate").seconds == pytest.approx(floor, rel=1e-6)
 
 
+def test_calibration_above_peak_is_clamped():
+    op = [Operation("fc", "linear", ((512, 4096), (4096, 4096)), (512, 4096))]
+    cal = HardwareCalibration(2e12, 1e11)  # faster than the spec says
+    attr = attribute_gap(op, M(1.0), HW, cal)
+    assert any("clamped to peak" in w for w in attr.warnings)
+    assert attr.component("peak_derate").seconds == pytest.approx(0.0, abs=1e-12)
+
+
 def test_dispatch_dominated_workload_gets_dispatch_recommendation():
     ops = [Operation(f"e{i}", "elementwise", ((8,),), (8,)) for i in range(50)]
     cal = HardwareCalibration(1e12, 1e11, dispatch_seconds=10e-6)
@@ -159,3 +167,16 @@ def test_isolated_seconds_add_kernel_inefficiency_component():
     assert sum(c.seconds for c in with_replay.components) == pytest.approx(5e-3)
     with pytest.raises(ValueError):
         attribute_gap(ops, M(5e-3), HW, isolated_seconds=[1e-3, 1e-3])  # needs calibration
+
+
+def test_overexplained_render_and_argument_errors():
+    cal = HardwareCalibration(1e12, 1e11, dispatch_seconds=1.0)
+    attr = attribute_gap(_ops(), M(1e-2), HW, cal)
+    assert attr.overexplained and not attr.bound_violated
+    assert "negative residual" in attr.render()
+    with pytest.raises(KeyError):
+        attr.component("nope")
+    with pytest.raises(ValueError, match="non-negative"):
+        attribute_gap(_ops(), M(1e-2), HW, kernel_count=-1)
+    with pytest.raises(ValueError, match="align"):
+        attribute_gap(_ops(), M(1e-2), HW, cal, isolated_seconds=[1e-3])

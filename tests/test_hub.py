@@ -196,3 +196,58 @@ class TestFromHuggingFace:
         monkeypatch.setenv("NEURAL_COST_CACHE_DIR", "/custom/cache/dir")
         p = get_default_cache_dir()
         assert str(p) == "/custom/cache/dir"
+
+
+class TestHubEdgeCases:
+    def test_default_cache_dir_under_home(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("NEURAL_COST_CACHE_DIR", raising=False)
+        monkeypatch.setenv("HOME", str(tmp_path))
+        assert get_default_cache_dir() == tmp_path / ".cache" / "neural-cost" / "hub"
+
+    def _response(self, payload):
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = json.dumps(payload).encode("utf-8")
+        mock_resp.__enter__.return_value = mock_resp
+        return mock_resp
+
+    def test_corrupt_cache_and_unwritable_cache_refetch(self, tmp_path, monkeypatch):
+        # A directory without config.json is not a local model: fall through to the cache.
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "org" / "model").mkdir(parents=True)
+        cache_dir = tmp_path / "cache"
+        cached = cache_dir / "org--model" / "main_config.json"
+        cached.parent.mkdir(parents=True)
+        cached.write_text("{not json")
+        with patch("urllib.request.urlopen", return_value=self._response({"a": 1})):
+            assert fetch_hf_config("org/model", cache_dir=cache_dir) == {"a": 1}
+        assert json.loads(cached.read_text()) == {"a": 1}
+
+        blocked = tmp_path / "blocked"
+        blocked.write_text("a file, so the cache directory cannot be created")
+        with patch("urllib.request.urlopen", return_value=self._response({"b": 2})):
+            assert fetch_hf_config("other/model", cache_dir=blocked) == {"b": 2}
+
+    def test_other_http_and_network_errors(self, tmp_path):
+        http_err = urllib.error.HTTPError(url="http://t", code=500, msg="Boom", hdrs={}, fp=None)
+        with (
+            patch("urllib.request.urlopen", side_effect=http_err),
+            pytest.raises(RuntimeError, match="HTTP error 500"),
+        ):
+            fetch_hf_config("org/model", cache_dir=tmp_path)
+        with (
+            patch("urllib.request.urlopen", side_effect=urllib.error.URLError("offline")),
+            pytest.raises(ConnectionError, match="offline"),
+        ):
+            fetch_hf_config("org/model", cache_dir=tmp_path)
+
+    @pytest.mark.parametrize(
+        ("raw", "dtype"),
+        [("float32", "fp32"), ("int8", "int8"), ("fp8_e4m3", "fp8"), ("complex", "fp16")],
+    )
+    def test_dtype_parsing(self, raw, dtype):
+        assert parse_hf_config({"torch_dtype": raw}).dtype == dtype
+
+    def test_from_huggingface_strips_prefix(self, tmp_path):
+        cfg_file = tmp_path / "config.json"
+        cfg_file.write_text(json.dumps({"hidden_size": 64}), encoding="utf-8")
+        assert from_huggingface(f"hf:{cfg_file}").model_id == str(cfg_file)

@@ -50,10 +50,12 @@ class TestCliHelpers:
         assert "1.00 KB" == format_bytes(1024)
         assert "16.00 GB" == format_bytes(16 * 1024**3)
         assert "512 B" == format_bytes(512)
+        assert "2.00 PB" == format_bytes(2 * 1024**5)
 
     def test_format_flops(self):
         assert "2.00 GFLOP" == format_flops(2e9)
         assert "989.00 TFLOP" == format_flops(989e12)
+        assert "3.00 EFLOP" == format_flops(3e18)
 
     def test_resolve_hardware(self):
         hw, det = resolve_hardware(
