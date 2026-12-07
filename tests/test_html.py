@@ -126,3 +126,13 @@ def test_gap_attribution_html():
 
     violated = _attribution(bound_violated=True, overexplained=True)._repr_html_()
     assert "below the roofline floor" in violated and "negative residual" not in violated
+
+
+def test_untrusted_strings_are_escaped_everywhere():
+    evil = "<script>x</script>"
+    hardware = HardwareSpec(evil, peak_flops=1e13, memory_bandwidth=1e12)
+    gap = _gap(hardware=hardware)
+    object.__setattr__(gap, "bottleneck", evil)  # as a crafted saved report could
+    stage = StageResult("s", 1, Measurement(1e-3, (1e-3,) * 3), 1.0, gap=gap)
+    for html in (gap._repr_html_(), PipelineReport((stage,))._repr_html_()):
+        assert "<script>" not in html and "&lt;script&gt;" in html

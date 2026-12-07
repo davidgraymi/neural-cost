@@ -194,7 +194,7 @@ def pipeline_report_html(report: PipelineReport) -> str:
     for stage in sorted(report.stages, key=lambda s: s.total_seconds, reverse=True):
         roofline = ""
         if stage.gap is not None:
-            roofline = f"{stage.gap.efficiency:.1%} ({stage.gap.bottleneck}-bound)"
+            roofline = f"{stage.gap.efficiency:.1%} ({escape(stage.gap.bottleneck)}-bound)"
             if stage.gap.coverage is not None:
                 level = (
                     "nc-ok"

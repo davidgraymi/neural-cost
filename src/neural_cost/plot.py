@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from html import escape
 from pathlib import Path
 
 from neural_cost.hardware import HardwareSpec
@@ -163,7 +164,7 @@ def generate_roofline_svg(
 
     # Title & Axis Labels
     elements.append(
-        f'<text x="{margin_left}" y="38" fill="{text_primary}" font-size="18" font-weight="700" font-family="system-ui, sans-serif">{chart_title}</text>'
+        f'<text x="{margin_left}" y="38" fill="{text_primary}" font-size="18" font-weight="700" font-family="system-ui, sans-serif">{escape(chart_title)}</text>'
     )
     elements.append(
         f'<text x="{margin_left + plot_w / 2}" y="{height - 18}" fill="{text_primary}" font-size="12" font-weight="600" font-family="system-ui, sans-serif" text-anchor="middle">Arithmetic Intensity (FLOP/byte)</text>'
@@ -256,13 +257,13 @@ def generate_roofline_svg(
             f'<rect x="{box_x:.1f}" y="{box_y:.1f}" width="{box_w}" height="{box_h}" rx="6" fill="{card_bg}" stroke="{card_border}" stroke-width="1" filter="drop-shadow(0 2px 4px rgba(0,0,0,0.4))"/>'
         )
         elements.append(
-            f'<text x="{box_x + 8:.1f}" y="{box_y + 16:.1f}" fill="{text_primary}" font-size="11" font-weight="600" font-family="system-ui, sans-serif">{pt.label}</text>'
+            f'<text x="{box_x + 8:.1f}" y="{box_y + 16:.1f}" fill="{text_primary}" font-size="11" font-weight="600" font-family="system-ui, sans-serif">{escape(pt.label)}</text>'
         )
         sub_text = f"{pt.arithmetic_intensity:.1f} FLOP/B • {pt.bottleneck.upper()}"
         if pt.latency_ms is not None:
             sub_text += f" • {pt.latency_ms:.1f}ms"
         elements.append(
-            f'<text x="{box_x + 8:.1f}" y="{box_y + 32:.1f}" fill="{dot_color}" font-size="10" font-family="system-ui, sans-serif">{sub_text}</text>'
+            f'<text x="{box_x + 8:.1f}" y="{box_y + 32:.1f}" fill="{dot_color}" font-size="10" font-family="system-ui, sans-serif">{escape(sub_text)}</text>'
         )
 
     elements.append("</svg>")
