@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "neural-cost"
-version = "0.22.2"
+version = "0.23.0"
 description = "Theoretical and measured memory/compute analysis for neural networks."
 readme = "README.md"
 requires-python = ">=3.11"

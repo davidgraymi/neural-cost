@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The file is maintained 
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/); do not edit it by hand.
 
+## [0.23.0](https://github.com/davidgraymi/neural-cost/compare/v0.22.2...v0.23.0) (2026-12-07)
+
+
+### Features
+
+* profile a model in one call with nc.profile(model, x) ([#197](https://github.com/davidgraymi/neural-cost/issues/197)) ([f434465](https://github.com/davidgraymi/neural-cost/commit/f434465e2531c973df9be74d8085b91288af90f4)), closes [#180](https://github.com/davidgraymi/neural-cost/issues/180)
+* save reports and compare two runs with neural-cost diff ([#199](https://github.com/davidgraymi/neural-cost/issues/199)) ([81d96bc](https://github.com/davidgraymi/neural-cost/commit/81d96bc2b3c01a0f27175455a5532f75ba0f2c4d)), closes [#182](https://github.com/davidgraymi/neural-cost/issues/182)
+* show reports as rich HTML in Jupyter and Colab ([#198](https://github.com/davidgraymi/neural-cost/issues/198)) ([7e7c373](https://github.com/davidgraymi/neural-cost/commit/7e7c3733f8830a5370645a4e24144c11d68a607a))
+
+
+### Bug Fixes
+
+* record a weighted custom Keras layer once when the model is not built yet ([#194](https://github.com/davidgraymi/neural-cost/issues/194)) ([beb4ffd](https://github.com/davidgraymi/neural-cost/commit/beb4ffdc42353f5fe82ef82f4902b3809764bdb0)), closes [#192](https://github.com/davidgraymi/neural-cost/issues/192)
+* write null instead of NaN for non-finite numbers in ValidationReport.to_json ([#193](https://github.com/davidgraymi/neural-cost/issues/193)) ([8ad2e84](https://github.com/davidgraymi/neural-cost/commit/8ad2e849cbc699e415e8e09c0d89789ae60955f6)), closes [#191](https://github.com/davidgraymi/neural-cost/issues/191)
+
 ## [0.22.2](https://github.com/davidgraymi/neural-cost/compare/v0.22.1...v0.22.2) (2026-12-06)
 
 
