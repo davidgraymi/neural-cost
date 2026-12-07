@@ -25,33 +25,35 @@ The core package has **zero dependencies**. Frameworks are optional extras:
 
 ```python
 import torch
-from neural_cost import analyze_gap, detect_hardware, estimate_operations
-from neural_cost.adapters import TorchAdapter
+import neural_cost as nc
 
 model = torch.nn.Sequential(torch.nn.Linear(1024, 4096), torch.nn.Linear(4096, 1024))
 x = torch.randn(64, 1024)
 
-adapter = TorchAdapter(use_profiler=False)
-ops = adapter.operations(model, (x,))
-measurement = adapter.benchmark(model, x, warmup=10, repeats=40)
-hardware, _ = detect_hardware(device="cpu")
-report = analyze_gap(estimate_operations(ops), measurement, hardware, coverage=adapter.coverage)
-print(report.render())
+report = nc.profile(model, x)  # or nc.profile(jax.jit(fn), x, w), or a Keras model
+print(report)
 ```
 
 ```text
 Neural cost gap analysis
   coverage: 100.0% of 2 modules modeled
+  hardware: Apple M1 (CPU) (1.90 TFLOP/s, 68.2 GB/s)
   bound: 0.565 ms (compute 0.565 ms, memory 0.530 ms)
-  observed: 2.796 ms
+  observed: 2.799 ms (median of 30 runs on cpu, spread 2.3%)
   roofline efficiency: 20.2% (compute-bound)
-  achieved: 383.976 GFLOP/s, 12.944 GB/s
+  achieved: 383.656 GFLOP/s, 12.933 GB/s
+  top 2 of 2 operations by share of lower bound:
+     #  operation  kind               FLOPs      bytes   FLOP/B       bound   share  regime
+     1  0          linear       536.9 MFLOP    18.1 MB    29.65    0.282 ms   50.0%  compute
+     2  1          linear       536.9 MFLOP    18.1 MB    29.67    0.282 ms   50.0%  compute
+  next: Top bottleneck layer: '0' (linear) accounts for 50.0% of theoretical execution time (compute-bound).
   next: Compute-bound: consider faster kernels, tensor cores, or greater parallelism.
   next: Large roofline gap: inspect launch overhead, synchronization, shape padding, and data movement.
 ```
 
-Measured on an Apple M1 CPU with PyTorch 2.15: batch 64, median of 40 runs, 2.9%
-timing spread, 100% coverage. Your numbers will differ.
+Measured on an Apple M1 CPU with PyTorch 2.15: batch 64, median of 30 runs, 2.3%
+timing spread, 100% coverage. Your numbers will differ. From the shell:
+`neural-cost profile bench.py:build`, where `build()` returns `(model, (x,))`.
 
 No framework installed? `pip install neural-cost`, then:
 

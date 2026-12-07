@@ -23,8 +23,13 @@ PAGES: dict[str, tuple[str, str, str, list[str]]] = {
     "estimate-and-analyze": (
         "Estimate and analyze",
         "Describe a workload as operations, estimate its cost, and compare a measurement with the roofline.",
-        "The core workflow: operations in, a cost estimate and a gap analysis out.",
+        (
+            "The core workflow: operations in, a cost estimate and a gap analysis out. "
+            "`profile` runs every step in one call."
+        ),
         [
+            "profile",
+            "infer_framework",
             "Operation",
             "estimate_operations",
             "estimate_operation",

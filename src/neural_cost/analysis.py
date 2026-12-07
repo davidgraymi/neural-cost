@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from .coverage import DEFAULT_COVERAGE_THRESHOLD, Coverage
 from .estimate import (
@@ -43,7 +44,12 @@ class LayerGapAnalysis:
 
 @dataclass(frozen=True, slots=True)
 class GapAnalysis:
-    """Measured runtime compared with its roofline lower bound (from ``analyze_gap``)."""
+    """Measured runtime compared with its roofline lower bound (from ``analyze_gap``).
+
+    ``operations``, ``measurement`` and ``hardware`` are the inputs the
+    analysis was computed from, so a report can say which device it was
+    scored against and how noisy its timing was.
+    """
 
     lower_bound_seconds: float
     compute_bound_seconds: float
@@ -62,6 +68,37 @@ class GapAnalysis:
     layer_analyses: tuple[LayerGapAnalysis, ...] = ()
     coverage: Coverage | None = None
     coverage_threshold: float = DEFAULT_COVERAGE_THRESHOLD
+    operations: tuple[Operation, ...] = ()
+    measurement: Measurement | None = None
+    hardware: HardwareSpec | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the analysis as a JSON-ready dict.
+
+        Non-finite numbers become ``None``, and the measurement, hardware,
+        coverage and operations are included when the analysis has them.
+        """
+        from ._serialize import to_jsonable
+
+        return to_jsonable(self)
+
+    def _timing_note(self) -> str:
+        """`` (median of 30 runs on cpu, spread 3.1%)`` when the measurement says so."""
+        samples = getattr(self.measurement, "samples_seconds", None)
+        if not samples:
+            return ""
+        parts = [f"median of {len(samples)} runs"]
+        device = getattr(self.measurement, "device", None)
+        if device:
+            parts[0] += f" on {device}"
+        spread = getattr(self.measurement, "relative_spread", None)
+        if spread is not None:
+            parts.append(f"spread {spread:.1%}")
+        return f" ({', '.join(parts)})"
+
+    def __str__(self) -> str:
+        """The ``render()`` report, so ``print(report)`` shows it."""
+        return self.render()
 
     def render(self, top: int = 5, sort: str = "share", group_by_scope: bool = False) -> str:
         """Return a compact, terminal-friendly performance-gap report.
@@ -80,6 +117,11 @@ class GapAnalysis:
             warning = self.coverage.warning(self.coverage_threshold)
             if warning is not None:
                 lines.append(f"  WARNING: {warning}")
+        if self.hardware is not None:
+            lines.append(
+                f"  hardware: {self.hardware.name} ({self.hardware.peak_flops / 1e12:.2f} TFLOP/s, "
+                f"{self.hardware.memory_bandwidth / 1e9:.1f} GB/s)"
+            )
         lines.append(
             f"  bound: {self.lower_bound_seconds * 1e3:.3f} ms "
             f"(compute {self.compute_bound_seconds * 1e3:.3f} ms, "
@@ -107,7 +149,7 @@ class GapAnalysis:
             )
         lines.extend(
             [
-                f"  observed: {self.observed_seconds * 1e3:.3f} ms",
+                f"  observed: {self.observed_seconds * 1e3:.3f} ms{self._timing_note()}",
                 f"  roofline efficiency: {self.efficiency:.1%} ({self.bottleneck}-bound)",
                 (
                     f"  achieved: {self.achieved_flops / 1e9:.3f} GFLOP/s, "
@@ -337,6 +379,7 @@ def analyze_gap(
         The bound, the observed time, the roofline efficiency, the bottleneck
         and findings. ``render()`` formats it as a report.
     """
+    operation_list = tuple(operations) if operations is not None else None
     compute = estimate.flops / hardware.peak_flops
     bandwidth = estimate.total_bytes / hardware.memory_bandwidth
     lower_bound = max(compute, bandwidth)
@@ -357,8 +400,8 @@ def analyze_gap(
             findings.append(message)
 
     layer_analyses: tuple[LayerGapAnalysis, ...] = ()
-    if operations is not None:
-        layer_analyses = analyze_layers_gap(operations, hardware)
+    if operation_list is not None:
+        layer_analyses = analyze_layers_gap(operation_list, hardware)
         if layer_analyses:
             top_layer = max(layer_analyses, key=lambda layer: layer.time_share_ratio)
             findings.append(
@@ -371,8 +414,8 @@ def analyze_gap(
     fused_est: FusedCostEstimate | None = None
     if isinstance(estimate, FusedCostEstimate) and estimate.eliminated_bytes > 0:
         fused_est = estimate
-    elif operations is not None:
-        candidate_fused = estimate_fused_operations(operations)
+    elif operation_list is not None:
+        candidate_fused = estimate_fused_operations(operation_list)
         if candidate_fused.eliminated_bytes > 0:
             fused_est = candidate_fused
 
@@ -447,6 +490,9 @@ def analyze_gap(
         layer_analyses=layer_analyses,
         coverage=coverage,
         coverage_threshold=coverage_threshold,
+        operations=operation_list or (),
+        measurement=measurement,
+        hardware=hardware,
     )
 
 

@@ -33,7 +33,7 @@ neural-cost hardware [options]
 
 ## `neural-cost profile`
 
-Compute forward FLOPs, parameter count, KV cache/activations, arithmetic intensity, and latency floors.
+With 'script.py:build' (or 'module:build'), call build() to get (fn, args), then trace, time and roofline-score fn(*args) like neural_cost.profile. Otherwise compute forward FLOPs, parameter count, KV cache/activations, arithmetic intensity and latency floors for an architecture (--arch) or a Hugging Face config.
 
 ```text
 neural-cost profile [options] [model]
@@ -41,7 +41,7 @@ neural-cost profile [options] [model]
 
 | Option | Description | Default |
 |---|---|---|
-| `model` | Optional Hugging Face model ID (e.g. 'meta-llama/Meta-Llama-3-8B', 'hf:mistralai/Mistral-7B-v0.1') or path to config.json. |  |
+| `model` | script.py:build (or module:build) of a zero-argument function returning (fn, args) to profile; or a Hugging Face model ID (e.g. 'meta-llama/Meta-Llama-3-8B', 'hf:mistralai/Mistral-7B-v0.1') or path to config.json for a static profile. |  |
 | `--model`, `-m` `MODEL_FLAG` | Hugging Face model ID or path to config.json. |  |
 | `--arch` `ARCH` | Architecture family to profile (default: transformer or inferred from model). One of `transformer`, `moe`, `paged-attention`, `mlp`, `convnet`, `ssm`, `mamba`. |  |
 | `--batch-size`, `-b` `BATCH_SIZE` | Batch size (default: 1). | `1` |
@@ -80,6 +80,11 @@ neural-cost profile [options] [model]
 | `--device-name` `DEVICE_NAME` | Target device name label. |  |
 | `--no-bench` | Skip live STREAM memory benchmark if detecting hardware. |  |
 | `--json` | Output profile report as JSON. |  |
+| `--framework` `FRAMEWORK` | With script.py:build: adapter to use (torch, jax, tensorflow); default: inferred. |  |
+| `--warmup` `WARMUP` | With script.py:build: untimed calls before timing (default: 10). | `10` |
+| `--repeats` `REPEATS` | With script.py:build: timed samples (default: 30). | `30` |
+| `--min-sample-seconds` `MIN_SAMPLE_SECONDS` | With script.py:build: time back-to-back calls until each sample lasts this long (e.g. 1e-3), to amortize device sync for short calls. |  |
+| `--top` `TOP` | With script.py:build: operations in the report's table (default: 5; 0 hides it). | `5` |
 | `--plot` `PLOT` | Export publication-quality vector SVG roofline diagram to file path. |  |
 | `--plot-theme` `PLOT_THEME` | Color theme for SVG plot: 'dark' or 'light' (default: dark). One of `dark`, `light`. | `dark` |
 

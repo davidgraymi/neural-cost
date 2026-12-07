@@ -28,8 +28,16 @@ def register_profile_parser(
     """Add the ``profile`` command to the ``neural-cost`` parser."""
     parser = subparsers.add_parser(
         "profile",
-        help="Profile theoretical compute, memory footprint, and roofline bounds for an architecture.",
-        description="Compute forward FLOPs, parameter count, KV cache/activations, arithmetic intensity, and latency floors.",
+        help=(
+            "Profile real code (script.py:build) against the roofline, or the theoretical "
+            "compute, memory and roofline bounds of an architecture."
+        ),
+        description=(
+            "With 'script.py:build' (or 'module:build'), call build() to get (fn, args), then "
+            "trace, time and roofline-score fn(*args) like neural_cost.profile. Otherwise compute "
+            "forward FLOPs, parameter count, KV cache/activations, arithmetic intensity and "
+            "latency floors for an architecture (--arch) or a Hugging Face config."
+        ),
     )
     _add_profile_arguments(parser)
     parser.set_defaults(func=run_profile)
@@ -40,7 +48,12 @@ def _add_profile_arguments(parser: argparse.ArgumentParser) -> None:
         "model",
         nargs="?",
         default=None,
-        help="Optional Hugging Face model ID (e.g. 'meta-llama/Meta-Llama-3-8B', 'hf:mistralai/Mistral-7B-v0.1') or path to config.json.",
+        help=(
+            "script.py:build (or module:build) of a zero-argument function returning "
+            "(fn, args) to profile; or a Hugging Face model ID (e.g. "
+            "'meta-llama/Meta-Llama-3-8B', 'hf:mistralai/Mistral-7B-v0.1') or path to "
+            "config.json for a static profile."
+        ),
     )
     parser.add_argument(
         "--model",
@@ -226,6 +239,40 @@ def _add_profile_arguments(parser: argparse.ArgumentParser) -> None:
         help="Skip live STREAM memory benchmark if detecting hardware.",
     )
     parser.add_argument("--json", action="store_true", help="Output profile report as JSON.")
+
+    # Real code (script.py:build)
+    parser.add_argument(
+        "--framework",
+        default=None,
+        help="With script.py:build: adapter to use (torch, jax, tensorflow); default: inferred.",
+    )
+    parser.add_argument(
+        "--warmup",
+        type=int,
+        default=10,
+        help="With script.py:build: untimed calls before timing (default: 10).",
+    )
+    parser.add_argument(
+        "--repeats",
+        type=int,
+        default=30,
+        help="With script.py:build: timed samples (default: 30).",
+    )
+    parser.add_argument(
+        "--min-sample-seconds",
+        type=float,
+        default=None,
+        help=(
+            "With script.py:build: time back-to-back calls until each sample lasts this long "
+            "(e.g. 1e-3), to amortize device sync for short calls."
+        ),
+    )
+    parser.add_argument(
+        "--top",
+        type=int,
+        default=5,
+        help="With script.py:build: operations in the report's table (default: 5; 0 hides it).",
+    )
     parser.add_argument(
         "--plot",
         type=str,
@@ -241,9 +288,57 @@ def _add_profile_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def is_code_target(value: str | None) -> bool:
+    """Whether ``value`` names code (``script.py:build``) rather than a model or config."""
+    if not value or value.startswith("hf:"):
+        return False
+    module_ref, sep, attribute = value.rpartition(":")
+    return bool(sep and module_ref and attribute.isidentifier())
+
+
+def run_code_profile(args: argparse.Namespace, target: str) -> int:
+    """Profile the ``(fn, args)`` that ``target``'s factory returns."""
+    from neural_cost.api import profile
+    from neural_cost.cli.helpers import load_target
+
+    built = load_target(target)()
+    if not isinstance(built, tuple) or len(built) not in (2, 3):
+        raise TypeError(f"{target} must return (fn, args)")
+    if len(built) == 3 and built[2]:
+        raise TypeError(f"{target}: keyword arguments are not supported; close over them")
+    function, inputs = built[0], built[1]
+    inputs = tuple(inputs) if isinstance(inputs, (list, tuple)) else (inputs,)
+    hardware = None
+    if args.peak_flops is not None and args.memory_bandwidth is not None:
+        hardware, _ = resolve_hardware(
+            peak_flops=args.peak_flops,
+            memory_bandwidth=args.memory_bandwidth,
+            device_name=args.device_name,
+        )
+    elif args.peak_flops is not None or args.memory_bandwidth is not None:
+        raise ValueError("with script.py:build, pass both --peak-flops and --memory-bandwidth")
+    report = profile(
+        function,
+        *inputs,
+        adapter=args.framework,
+        hardware=hardware,
+        warmup=args.warmup,
+        repeats=args.repeats,
+        min_sample_seconds=args.min_sample_seconds,
+        benchmark_memory=not args.no_bench,
+    )
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2, allow_nan=False))
+    else:
+        print(report.render(top=args.top))
+    return 0
+
+
 def run_profile(args: argparse.Namespace) -> int:
     """Run ``neural-cost profile`` and return its exit status."""
     target_model = getattr(args, "model_flag", None) or args.model
+    if is_code_target(target_model):
+        return run_code_profile(args, target_model)
     hf_cfg = None
     if target_model:
         from neural_cost.hub import from_huggingface

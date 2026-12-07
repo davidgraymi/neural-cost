@@ -34,7 +34,7 @@ from .analysis import (
     analyze_ssm_gap,
     device_mismatch,
 )
-from .api import estimate_model
+from .api import estimate_model, infer_framework, profile
 from .attribution import (
     GapAttribution,
     GapComponent,
@@ -240,9 +240,11 @@ __all__ = [
     "get_interconnect_preset",
     "get_precision_format",
     "get_quantization_preset",
+    "infer_framework",
     "measure_device",
     "normalize_device_type",
     "parse_hf_config",
+    "profile",
     "profile_model",
     "run_validation_suite",
     "save_roofline_svg",

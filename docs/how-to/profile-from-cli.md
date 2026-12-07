@@ -1,10 +1,39 @@
 ---
 title: "Profile from the command line"
-description: "Estimate an architecture's FLOPs, memory and latency floor, or time a single kernel, without writing code."
+description: "Profile your own model from the shell, estimate an architecture's FLOPs, memory and latency floor, or time a single kernel."
 ---
 
-`neural-cost profile` estimates an architecture from its dimensions alone, so it needs
-no ML framework. `neural-cost benchmark` times a single kernel on your machine.
+`neural-cost profile script.py:build` profiles your own code, like `nc.profile` does in
+Python. Given a model ID or `--arch` instead, `neural-cost profile` estimates an
+architecture from its dimensions alone, so it needs no ML framework.
+`neural-cost benchmark` times a single kernel on your machine.
+
+## Profile your own code
+
+Write a zero-argument function that builds the model and its inputs and returns them as
+`(fn, args)`, the same shape `neural-cost compare` takes:
+
+```python
+# bench.py
+import torch
+
+
+def build():
+    model = torch.nn.Sequential(torch.nn.Linear(1024, 4096), torch.nn.Linear(4096, 1024))
+    return model, (torch.randn(64, 1024),)
+```
+
+Then point `neural-cost profile` at it:
+
+```bash
+neural-cost profile bench.py:build
+neural-cost profile bench.py:build --repeats 50 --top 10
+neural-cost profile bench.py:build --json
+```
+
+The framework comes from the model and its inputs; pass `--framework jax` (or `torch`,
+`tensorflow`) to choose it. The hardware is detected for the device the model ran on;
+pass both `--peak-flops` and `--memory-bandwidth` to score against another spec.
 
 ## Profile a Hugging Face model
 
@@ -87,6 +116,6 @@ neural-cost benchmark --arch paged-attention --batch-size 32 --seq-len 1024 --bl
 neural-cost benchmark --arch stream   # memory bandwidth (STREAM triad)
 ```
 
-To profile your own model rather than a standard family, use the Python API; see
+To profile your own model from Python, see
 [Your first gap analysis](../tutorials/getting-started.md). Every option is listed in
 the [CLI reference](../reference/cli.md#neural-cost-profile).
