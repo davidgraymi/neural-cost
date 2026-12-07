@@ -268,6 +268,12 @@ def _add_profile_arguments(parser: argparse.ArgumentParser) -> None:
         ),
     )
     parser.add_argument(
+        "--save",
+        default=None,
+        metavar="PATH",
+        help="With script.py:build: also save the report as JSON for 'neural-cost diff'.",
+    )
+    parser.add_argument(
         "--top",
         type=int,
         default=5,
@@ -327,10 +333,14 @@ def run_code_profile(args: argparse.Namespace, target: str) -> int:
         min_sample_seconds=args.min_sample_seconds,
         benchmark_memory=not args.no_bench,
     )
+    if args.save:
+        report.save(args.save)
     if args.json:
         print(json.dumps(report.to_dict(), indent=2, allow_nan=False))
     else:
         print(report.render(top=args.top))
+        if args.save:
+            print(f"saved: {args.save}")
     return 0
 
 

@@ -57,6 +57,7 @@ from .checkpointing import (
     estimate_activation_checkpointing,
 )
 from .coverage import Coverage
+from .diff import DiffRow, ReportDiff, diff_reports
 from .estimate import (
     ContinuousBatchIterationEstimate,
     CostEstimate,
@@ -123,6 +124,7 @@ from .quantization import (
     get_precision_format,
     get_quantization_preset,
 )
+from .reports import SavedReport, load_report, read_report, save_report
 from .validation import (
     CostModel,
     ValidationCase,
@@ -153,6 +155,7 @@ __all__ = [
     "Coverage",
     "DequantizationCostEstimate",
     "DetectionResult",
+    "DiffRow",
     "DistributedGapAnalysis",
     "FlopBreakdown",
     "FrameworkCount",
@@ -182,9 +185,11 @@ __all__ = [
     "PrecisionFormat",
     "QuantizationGapAnalysis",
     "QuantizationSpec",
+    "ReportDiff",
     "RooflinePoint",
     "SSMCostEstimate",
     "SSMGapAnalysis",
+    "SavedReport",
     "SpeculativeCostEstimate",
     "SpeculativeDecodingAnalysis",
     "Stage",
@@ -215,6 +220,7 @@ __all__ = [
     "cross_check",
     "detect_hardware",
     "device_mismatch",
+    "diff_reports",
     "estimate_activation_checkpointing",
     "estimate_adamw_traffic",
     "estimate_continuous_batch_iteration",
@@ -241,12 +247,15 @@ __all__ = [
     "get_precision_format",
     "get_quantization_preset",
     "infer_framework",
+    "load_report",
     "measure_device",
     "normalize_device_type",
     "parse_hf_config",
     "profile",
     "profile_model",
+    "read_report",
     "run_validation_suite",
+    "save_report",
     "save_roofline_svg",
     "validate_lower_bound",
     "validate_predictor",

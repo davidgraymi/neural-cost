@@ -84,6 +84,7 @@ neural-cost profile [options] [model]
 | `--warmup` `WARMUP` | With script.py:build: untimed calls before timing (default: 10). | `10` |
 | `--repeats` `REPEATS` | With script.py:build: timed samples (default: 30). | `30` |
 | `--min-sample-seconds` `MIN_SAMPLE_SECONDS` | With script.py:build: time back-to-back calls until each sample lasts this long (e.g. 1e-3), to amortize device sync for short calls. |  |
+| `--save` `PATH` | With script.py:build: also save the report as JSON for 'neural-cost diff'. |  |
 | `--top` `TOP` | With script.py:build: operations in the report's table (default: 5; 0 hides it). | `5` |
 | `--plot` `PLOT` | Export publication-quality vector SVG roofline diagram to file path. |  |
 | `--plot-theme` `PLOT_THEME` | Color theme for SVG plot: 'dark' or 'light' (default: dark). One of `dark`, `light`. | `dark` |
@@ -139,6 +140,22 @@ neural-cost compare [options] [target]
 | `--warmup` `WARMUP` | Framework warm-up iterations per shape (default 10) | `10` |
 | `--repeats` `REPEATS` | Timed iterations per shape (default 30) | `30` |
 | `--json` | Output benchmark comparison results in JSON format |  |
+
+## `neural-cost diff`
+
+Compare a candidate report with a baseline (both saved with report.save() or 'neural-cost profile ... --save'): the change in median time and whether it exceeds the timing noise, per-operation changes in share, FLOPs and bytes, regime and efficiency changes, coverage, and warnings when the device or hardware spec differs. With --fail-if-slower, exit with status 1 on a regression.
+
+```text
+neural-cost diff [options] baseline candidate
+```
+
+| Option | Description | Default |
+|---|---|---|
+| `baseline` | The reference report (JSON). |  |
+| `candidate` | The report to judge (JSON). |  |
+| `--fail-if-slower` `PERCENT` | Exit with status 1 if the candidate's median time is more than this much slower than the baseline's, e.g. 5%% or 0.05. |  |
+| `--top` `TOP` | Changed operations or stages to list (default: 10; 0 hides them). | `10` |
+| `--json` | Output the comparison as JSON. |  |
 
 ## `neural-cost audit`
 

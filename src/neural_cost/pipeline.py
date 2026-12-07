@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from .analysis import GapAnalysis, analyze_gap
@@ -130,6 +131,45 @@ class PipelineReport:
     def dominant(self) -> StageResult | None:
         """Return the stage with the largest total time, or ``None``."""
         return max(self.stages, key=lambda stage: stage.total_seconds, default=None)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the report as a JSON-ready dict, with every stage's measurement and roofline."""
+        from ._serialize import to_jsonable
+
+        return to_jsonable(self)
+
+    def save(self, path: str | Path) -> Path:
+        """Write the report to ``path`` as versioned JSON (see ``neural_cost.reports``).
+
+        Args:
+            path: The file to write.
+
+        Returns:
+            The path written.
+        """
+        from .reports import save_report
+
+        return save_report(self, path)
+
+    @classmethod
+    def load(cls, path: str | Path) -> PipelineReport:
+        """Read a report written by ``save``.
+
+        Args:
+            path: The saved file.
+
+        Returns:
+            The report.
+
+        Raises:
+            TypeError: If the file holds another kind of report.
+        """
+        from .reports import load_report
+
+        report = load_report(path)
+        if not isinstance(report, cls):
+            raise TypeError(f"{path} holds a {type(report).__name__}, not a PipelineReport")
+        return report
 
     def _repr_html_(self) -> str:
         """Rich display in Jupyter and Colab: the stage table with share bars."""
