@@ -306,6 +306,12 @@ class GapAttribution:
             for c in ranked
         )
 
+    def _repr_html_(self) -> str:
+        """Rich display in Jupyter and Colab: the waterfall as a table with bars."""
+        from ._html import gap_attribution_html
+
+        return gap_attribution_html(self)
+
     def render(self, width: int = 32) -> str:
         """Return the attribution as a bar chart ``width`` characters wide, with notes."""
         lines = [

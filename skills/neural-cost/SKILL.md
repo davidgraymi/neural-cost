@@ -45,7 +45,9 @@ hardware of the device the model ran on, and returns the `GapAnalysis`.
 JAX: `nc.profile(jax.jit(fn), x, w)`. Override any step with `hardware=`,
 `warmup=`, `repeats=` or `min_sample_seconds=`. The report keeps
 `report.operations`, `report.measurement`, `report.hardware` and
-`report.coverage`. Use the step-by-step recipes below when you need adapter
+`report.coverage`. In Jupyter or Colab, displaying `report` (or a
+`PipelineReport` or `GapAttribution`) shows HTML tables, highlighted warnings
+and a roofline chart; `print(report)` is the text. Use the step-by-step recipes below when you need adapter
 options (Flax parameters, trip counts, `use_profiler=False`).
 
 From the shell: `neural-cost profile bench.py:build`, where `build()` returns

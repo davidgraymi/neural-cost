@@ -101,6 +101,19 @@ machine. The timing is yours.
 When you quote a result like this one, state the device, batch size, number of
 timed runs, timing spread and coverage. The report has all five.
 
+## 5. Show it in a notebook
+
+In Jupyter or Colab, end a cell with the report instead of printing it:
+
+```python
+report
+```
+
+The notebook shows the same report as tables: a coverage badge, amber below 90%,
+warnings about coverage, noisy timing or a device mismatch highlighted, the
+operations with their share of the bound, and a roofline chart with your
+measurement on it. Outside a notebook, `print(report)` keeps showing the text.
+
 ## Where to go next
 
 - [Estimate an LLM's decode speed](llm-decode-roofline.md) from its config, with no GPU.
