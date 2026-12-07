@@ -230,7 +230,7 @@ def test_log_to_tensorboard_writes_scalars_text_and_roofline():
 def test_log_to_tensorboard_for_a_pipeline_draws_each_stage():
     pytest.importorskip("matplotlib")
     writer = FakeWriter()
-    nc.log_to_tensorboard(_pipeline(), writer, prefix="")
+    _pipeline().log_to_tensorboard(writer, prefix="")
     assert set(writer.figures) == {"stages/net_forward/roofline"}
     assert "stages/env/share" in writer.scalars
 
