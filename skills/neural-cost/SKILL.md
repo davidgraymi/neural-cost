@@ -162,9 +162,22 @@ TensorFlow: `TensorFlowAdapter()` follows the same pattern.
 | `neural-cost benchmark --framework jax` | Measured runtime vs roofline for built-in workloads |
 | `neural-cost compare [bench.py:build --platforms cpu,mps]` | Framework comparison, or one function across platforms |
 | `neural-cost pipeline pipe.py:build --framework jax --roofline` | Pipeline stage split |
-| `neural-cost audit --max-latency-ms ... --max-vram ...` | CI budget gate |
+| `neural-cost audit --max-latency-ms ... --max-vram ...` | CI budget gate on the theoretical floor |
+| `neural-cost diff baseline.json candidate.json [--fail-if-slower 5%]` | Compare two saved runs; exit 1 on a measured regression |
 
 Add `--json` for machine-readable output.
+
+## Did my change make it faster?
+
+Save each run with `report.save("baseline.json")` (or
+`neural-cost profile bench.py:build --save baseline.json`), make the change,
+save `candidate.json`, then run `neural-cost diff baseline.json candidate.json`.
+It reports the median-time change and whether it is beyond timing noise (the
+two runs' interquartile ranges don't overlap), per-operation changes in share,
+FLOPs and bytes, regime and efficiency changes, and coverage on both sides. A
+`WARNING` line means the device, hardware spec or input shapes differ, so the
+runs are not comparable. In Python: `nc.diff_reports(nc.load_report(a),
+nc.load_report(b))`.
 
 ## Interpreting the report
 

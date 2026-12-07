@@ -1,7 +1,10 @@
 """Roofline gap analysis: compare a cost estimate with a measurement on given hardware."""
 
+from __future__ import annotations
+
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from .coverage import DEFAULT_COVERAGE_THRESHOLD, Coverage
@@ -48,7 +51,10 @@ class GapAnalysis:
 
     ``operations``, ``measurement`` and ``hardware`` are the inputs the
     analysis was computed from, so a report can say which device it was
-    scored against and how noisy its timing was.
+    scored against and how noisy its timing was. ``input_shapes`` are the
+    shapes of the profiled inputs, when ``neural_cost.profile`` made the
+    report. ``save`` writes it all as versioned JSON for
+    ``neural-cost diff``.
     """
 
     lower_bound_seconds: float
@@ -71,6 +77,7 @@ class GapAnalysis:
     operations: tuple[Operation, ...] = ()
     measurement: Measurement | None = None
     hardware: HardwareSpec | None = None
+    input_shapes: tuple[tuple[int, ...], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Return the analysis as a JSON-ready dict.
@@ -81,6 +88,39 @@ class GapAnalysis:
         from ._serialize import to_jsonable
 
         return to_jsonable(self)
+
+    def save(self, path: str | Path) -> Path:
+        """Write the analysis to ``path`` as versioned JSON (see ``neural_cost.reports``).
+
+        Args:
+            path: The file to write.
+
+        Returns:
+            The path written.
+        """
+        from .reports import save_report
+
+        return save_report(self, path)
+
+    @classmethod
+    def load(cls, path: str | Path) -> GapAnalysis:
+        """Read an analysis written by ``save``.
+
+        Args:
+            path: The saved file.
+
+        Returns:
+            The analysis.
+
+        Raises:
+            TypeError: If the file holds another kind of report.
+        """
+        from .reports import load_report
+
+        report = load_report(path)
+        if not isinstance(report, cls):
+            raise TypeError(f"{path} holds a {type(report).__name__}, not a GapAnalysis")
+        return report
 
     def _timing_note(self) -> str:
         """`` (median of 30 runs on cpu, spread 3.1%)`` when the measurement says so."""

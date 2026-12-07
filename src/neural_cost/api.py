@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from .adapters.base import FrameworkAdapter
@@ -106,6 +107,20 @@ def _input_device(inputs: Sequence[Any]) -> Any:
     return None
 
 
+def _input_shapes(inputs: Sequence[Any]) -> tuple[tuple[int, ...], ...]:
+    """The shapes of the input tensors, in order; values without a shape are skipped."""
+    shapes = []
+    for leaf in _leaves(tuple(inputs)):
+        shape = getattr(leaf, "shape", None)
+        if shape is None:
+            continue
+        try:
+            shapes.append(tuple(int(dimension) for dimension in shape))
+        except (TypeError, ValueError):  # symbolic or unknown dimensions
+            continue
+    return tuple(shapes)
+
+
 def profile(
     model: Any,
     *inputs: Any,
@@ -143,8 +158,9 @@ def profile(
         coverage_threshold: Coverage below this fraction adds a warning.
 
     Returns:
-        The ``GapAnalysis``, with the operations, measurement, hardware and
-        coverage attached. ``print(report)`` shows it.
+        The ``GapAnalysis``, with the operations, measurement, hardware,
+        coverage and input shapes attached. ``report.save(path)`` keeps it for
+        ``neural-cost diff``. ``print(report)`` shows it.
 
     Raises:
         ValueError: If no adapter is given and the framework can't be
@@ -172,7 +188,7 @@ def profile(
             input_device = _input_device(inputs)
             device = str(input_device) if input_device is not None else None
         hardware, _ = detect_hardware(device=device, benchmark_memory=benchmark_memory)
-    return analyze_gap(
+    report = analyze_gap(
         estimate_operations(operations),
         measurement,
         hardware,
@@ -180,3 +196,4 @@ def profile(
         coverage=adapter.coverage,
         coverage_threshold=coverage_threshold,
     )
+    return replace(report, input_shapes=_input_shapes(inputs))

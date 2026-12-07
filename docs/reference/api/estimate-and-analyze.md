@@ -37,6 +37,20 @@ The core workflow: operations in, a cost estimate and a gap analysis out. `profi
 
 ::: neural_cost.Coverage
 
+::: neural_cost.save_report
+
+::: neural_cost.load_report
+
+::: neural_cost.read_report
+
+::: neural_cost.SavedReport
+
+::: neural_cost.diff_reports
+
+::: neural_cost.ReportDiff
+
+::: neural_cost.DiffRow
+
 ::: neural_cost.estimate_conv
 
 ::: neural_cost.estimate_conv2d

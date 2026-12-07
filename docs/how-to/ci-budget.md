@@ -9,7 +9,8 @@ it fails the build when a change makes the model too big or too slow.
 
 The latency it checks is the **theoretical latency floor**: the roofline lower bound
 on the target hardware, not a measured time. It needs no GPU, so it runs on any CI
-runner.
+runner. To gate on a *measured* regression instead, see
+[Compare two runs](compare-runs.md).
 
 ## Set the budgets
 
