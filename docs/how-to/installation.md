@@ -31,6 +31,17 @@ Install the extra for the framework you want to trace:
 | **All Frameworks** | `pip install "neural-cost[torch,jax,tensorflow]"` | All supported deep learning framework adapters |
 | **Development** | `pip install "neural-cost[dev]"` | Test suite (`pytest`, `pytest-cov`), linter and formatter (`ruff`) and type checker (`mypy`) |
 
+## Add an exporter
+
+Writing a [Perfetto trace](export.md) needs no extra. To log reports to an experiment
+tracker, install its extra:
+
+| Target | Installation Command |
+|---|---|
+| **TensorBoard** | `pip install "neural-cost[tensorboard]"` |
+| **Weights & Biases** | `pip install "neural-cost[wandb]"` |
+| **MLflow** | `pip install "neural-cost[mlflow]"` |
+
 ## Run JAX on an Apple GPU
 
 JAX needs a plugin to use an Apple GPU. Follow

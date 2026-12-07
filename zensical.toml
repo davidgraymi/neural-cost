@@ -44,6 +44,7 @@ nav = [
     "how-to/huggingface.md",
     "how-to/ci-budget.md",
     "how-to/compare-runs.md",
+    "how-to/export.md",
     "how-to/benchmarks.md",
     "how-to/jax-apple-silicon.md",
     "how-to/agent-skill.md",
@@ -65,6 +66,7 @@ nav = [
       "reference/api/llm-serving.md",
       "reference/api/distributed.md",
       "reference/api/huggingface-and-plots.md",
+      "reference/api/export.md",
     ] },
   ] },
   { "Explanation" = [

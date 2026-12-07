@@ -201,6 +201,25 @@ PAGES: dict[str, tuple[str, str, str, list[str]]] = {
             "INTERCONNECT_PRESETS",
         ],
     ),
+    "export": (
+        "Export",
+        "Send reports to Perfetto, TensorBoard, Weights & Biases and MLflow.",
+        (
+            "Each logger imports its library only when called. See "
+            "[Export reports to other tools](../../how-to/export.md)."
+        ),
+        [
+            "chrome_trace",
+            "save_chrome_trace",
+            "log_to_tensorboard",
+            "log_to_wandb",
+            "log_to_mlflow",
+            "report_metrics",
+            "report_tags",
+            "write_artifacts",
+            "roofline_figure",
+        ],
+    ),
     "huggingface-and-plots": (
         "Hugging Face and plots",
         "Read model configs from the Hugging Face Hub and draw roofline charts.",
