@@ -1,6 +1,6 @@
 ---
 title: "Your first gap analysis"
-description: "Trace a small PyTorch model, measure it, and read how far it is from the hardware limit."
+description: "Profile a small PyTorch model in one call and read how far it is from the hardware limit."
 ---
 
 In this tutorial you profile a two-layer PyTorch model on your CPU. At the end
@@ -18,107 +18,94 @@ PyTorch 2.15, so your times and hardware figures will differ.
 pip install "neural-cost[torch]"
 ```
 
-## 2. Trace the model
+## 2. Profile the model
 
 Create `first_gap.py`:
 
 ```python
 import torch
-from neural_cost import analyze_gap, detect_hardware, estimate_operations
-from neural_cost.adapters import TorchAdapter
+import neural_cost as nc
 
 model = torch.nn.Sequential(
     torch.nn.Linear(1024, 4096), torch.nn.ReLU(), torch.nn.Linear(4096, 1024)
 )
 x = torch.randn(64, 1024)  # batch size 64
 
-adapter = TorchAdapter(use_profiler=False)
-ops = adapter.operations(model, (x,))
-for op in ops:
-    print(op.name, op.kind, op.inputs, op.output)
-print(adapter.coverage.summary())
+report = nc.profile(model, x, repeats=40)
+print(report)
 ```
 
-Run it with `python first_gap.py`:
-
-```text
-0 linear ((64, 1024), (1024, 4096)) (64, 4096)
-2 linear ((64, 4096), (4096, 1024)) (64, 1024)
-coverage: 66.7% of 3 modules modeled (unmodeled: ReLU x1)
-```
-
-The adapter recorded both linear layers but not the `ReLU`. The coverage line
-tells you that, so you know what the later numbers describe.
-
-## 3. Count the work
-
-Add these lines to the file and run it again:
-
-```python
-estimate = estimate_operations(ops)
-print(f"{estimate.flops:,} FLOPs, {estimate.total_bytes:,} bytes, "
-      f"{estimate.arithmetic_intensity:.2f} FLOP/byte")
-```
-
-```text
-1,073,741,824 FLOPs, 36,196,352 bytes, 29.66 FLOP/byte
-```
-
-These numbers come from the shapes alone, so you get the same ones on any machine.
-
-## 4. Describe the hardware and measure
-
-```python
-hardware, info = detect_hardware(device="cpu")
-print(f"{hardware.device_name}: {hardware.peak_flops / 1e12:.2f} TFLOP/s, "
-      f"{hardware.memory_bandwidth / 1e9:.1f} GB/s")
-
-measurement = adapter.benchmark(model, x, warmup=10, repeats=40)
-print(f"{measurement.median_seconds * 1e3:.3f} ms median of "
-      f"{len(measurement.samples_seconds)} runs, spread {measurement.relative_spread:.1%}")
-```
-
-```text
-Apple M1 (CPU): 1.90 TFLOP/s, 68.2 GB/s
-2.906 ms median of 40 runs, spread 10.0%
-```
-
-## 5. Read the gap
-
-```python
-report = analyze_gap(estimate, measurement, hardware, coverage=adapter.coverage)
-print(report.render())
-```
+Run it with `python first_gap.py`. It takes a few seconds:
 
 ```text
 Neural cost gap analysis
   coverage: 66.7% of 3 modules modeled (unmodeled: ReLU x1)
   WARNING: Low coverage: only 66.7% of the traced modules were modeled; the roofline bound and efficiency describe part of the workload, not all of it.
+  hardware: Apple M1 (CPU) (1.90 TFLOP/s, 68.2 GB/s)
   bound: 0.565 ms (compute 0.565 ms, memory 0.530 ms)
-  observed: 2.906 ms
-  roofline efficiency: 19.4% (compute-bound)
-  achieved: 369.467 GFLOP/s, 12.455 GB/s
-  next: Noisy timing: the middle half of 40 samples spans 10% of the median (fastest 2.756 ms, median 2.906 ms). Increase warmup and repeats, close other work on the device, or fix GPU clocks before comparing.
+  observed: 2.900 ms (median of 40 runs on cpu, spread 3.9%)
+  roofline efficiency: 19.5% (compute-bound)
+  achieved: 370.243 GFLOP/s, 12.481 GB/s
+  top 2 of 2 operations by share of lower bound:
+     #  operation  kind               FLOPs      bytes   FLOP/B       bound   share  regime
+     1  0          linear       536.9 MFLOP    18.1 MB    29.65    0.282 ms   50.0%  compute
+     2  2          linear       536.9 MFLOP    18.1 MB    29.67    0.282 ms   50.0%  compute
+  next: Top bottleneck layer: '0' (linear) accounts for 50.0% of theoretical execution time (compute-bound).
   next: Compute-bound: consider faster kernels, tensor cores, or greater parallelism.
   next: Large roofline gap: inspect launch overhead, synchronization, shape padding, and data movement.
 ```
 
+`nc.profile` saw a PyTorch module, so it used the PyTorch adapter. It traced the
+model's operations, ran it 10 times to warm up and 40 times to time it, and
+looked up the hardware of the device the model ran on, here the CPU.
+
+## 3. Read the report
+
 Read it from the top:
 
-- **coverage** limits what the rest means. Here the bound leaves out the `ReLU`.
+- **coverage** limits what the rest means. The adapter recorded both linear
+  layers but not the `ReLU`, so the bound leaves out the `ReLU`.
+- **hardware** is the device the report is scored against. It must be the
+  device the model ran on.
 - **bound** is the fastest the counted work could run on this hardware.
-- **observed** is your median runtime.
+- **observed** is your median runtime. The spread says how much the runs
+  varied; above 10% the report adds a noisy-timing warning, and you should
+  rerun before you compare numbers.
 - **roofline efficiency** is the bound divided by the observed time.
-- **next** lists things to check. A noisy timing warning means you should rerun
-  before you compare numbers.
+- The table shows how the bound splits between operations.
+- **next** lists things to check.
+
+## 4. Look at the pieces
+
+The report keeps what it was computed from. Add these lines to the file and
+run it again:
+
+```python
+for op in report.operations:
+    print(op.name, op.kind, op.inputs, op.output)
+
+m = report.measurement
+print(f"{m.median_seconds * 1e3:.3f} ms median of {len(m.samples_seconds)} runs "
+      f"on {m.device}, spread {m.relative_spread:.1%}")
+```
+
+```text
+0 linear ((64, 1024), (1024, 4096)) (64, 4096)
+2 linear ((64, 4096), (4096, 1024)) (64, 1024)
+2.900 ms median of 40 runs on cpu, spread 3.9%
+```
+
+The operations come from the shapes alone, so you get the same ones on any
+machine. The timing is yours.
 
 When you quote a result like this one, state the device, batch size, number of
-timed runs, timing spread and coverage.
+timed runs, timing spread and coverage. The report has all five.
 
 ## Where to go next
 
 - [Estimate an LLM's decode speed](llm-decode-roofline.md) from its config, with no GPU.
-- [Find where the time goes](where-time-goes.md) in a model like this one.
+- [Find where the time goes](where-time-goes.md) in a model like this one, step by step.
+- [Profile from the command line](../how-to/profile-from-cli.md) with `neural-cost profile script.py:build`.
 - [Attribute the gap](../how-to/attribution.md) lists every component of the breakdown.
 - [Detect or measure hardware](../how-to/hardware.md) for a GPU.
 - [Concepts](../explanation/concepts.md) explains why the bound is a lower bound.

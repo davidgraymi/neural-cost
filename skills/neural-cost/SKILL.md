@@ -24,7 +24,34 @@ size", or "CPU vs GPU".
 The core package has no dependencies. Without a GPU plugin, JAX on a Mac
 silently runs on the CPU, so check `jax.devices()[0].platform`.
 
-## Recipe: JAX / Flax
+## Recipe: one call (start here)
+
+```python
+import torch
+
+import neural_cost as nc
+
+model = torch.nn.Sequential(torch.nn.Linear(256, 256), torch.nn.ReLU(), torch.nn.Linear(256, 10))
+x = torch.randn(64, 256)
+
+report = nc.profile(model, x)  # PyTorch module, Keras model, or (jitted) JAX function
+print(report)
+```
+
+`nc.profile(model, *inputs)` picks the adapter from the model and inputs
+(`adapter="jax"` or an adapter instance overrides it), traces the operations,
+warms up and times with the adapter's synchronizing `benchmark`, detects the
+hardware of the device the model ran on, and returns the `GapAnalysis`.
+JAX: `nc.profile(jax.jit(fn), x, w)`. Override any step with `hardware=`,
+`warmup=`, `repeats=` or `min_sample_seconds=`. The report keeps
+`report.operations`, `report.measurement`, `report.hardware` and
+`report.coverage`. Use the step-by-step recipes below when you need adapter
+options (Flax parameters, trip counts, `use_profiler=False`).
+
+From the shell: `neural-cost profile bench.py:build`, where `build()` returns
+`(fn, args)`. Add `--json` for machine-readable output.
+
+## Recipe: JAX / Flax, step by step
 
 ```python
 import jax
@@ -79,7 +106,7 @@ print(gap.render(top=5))
   come from the table.
   `adapter.calibrate()` returns achievable FLOP/s and bandwidth.
 
-## Recipe: PyTorch
+## Recipe: PyTorch, step by step
 
 ```python
 import torch
@@ -128,6 +155,7 @@ TensorFlow: `TensorFlowAdapter()` follows the same pattern.
 | Command | Use |
 |---|---|
 | `neural-cost hardware [--device cpu] [--calibrate jax]` | Detected peaks; `--calibrate` measures achievable peaks on the device |
+| `neural-cost profile bench.py:build` | Trace, time and roofline-score your own `(fn, args)`, like `nc.profile` |
 | `neural-cost profile --arch transformer ...` | Static FLOPs, bytes and memory for standard architectures |
 | `neural-cost benchmark --framework jax` | Measured runtime vs roofline for built-in workloads |
 | `neural-cost compare [bench.py:build --platforms cpu,mps]` | Framework comparison, or one function across platforms |
@@ -160,8 +188,9 @@ Add `--json` for machine-readable output.
    describe only part of the workload. JAX models dense, conv, elementwise,
    reductions, gather/scatter, dynamic slices and control flow. Primitives such
    as `sort` and RNG (`threefry2x32`) are not modeled.
-2. **Device.** Score a run against the device it ran on. `JaxAdapter().hardware()`
-   and `detect_hardware(device=...)` handle this. If the findings include
+2. **Device.** Score a run against the device it ran on. `nc.profile`,
+   `JaxAdapter().hardware()` and `detect_hardware(device=...)` handle this;
+   the report's `hardware:` line names the spec. If the findings include
    `Device mismatch`, the efficiency is meaningless; fix the spec. Spec-sheet
    peaks are optimistic, so `adapter.calibrate()` shows the achievable peak.
 3. **Loop trip counts.** Data-dependent `while` loops are counted once unless
