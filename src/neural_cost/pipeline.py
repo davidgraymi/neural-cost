@@ -131,6 +131,12 @@ class PipelineReport:
         """Return the stage with the largest total time, or ``None``."""
         return max(self.stages, key=lambda stage: stage.total_seconds, default=None)
 
+    def _repr_html_(self) -> str:
+        """Rich display in Jupyter and Colab: the stage table with share bars."""
+        from ._html import pipeline_report_html
+
+        return pipeline_report_html(self)
+
     def render(self) -> str:
         """Return the pipeline profile as a table."""
         header = "Pipeline profile"

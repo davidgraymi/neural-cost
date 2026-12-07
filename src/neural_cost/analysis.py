@@ -96,6 +96,12 @@ class GapAnalysis:
             parts.append(f"spread {spread:.1%}")
         return f" ({', '.join(parts)})"
 
+    def _repr_html_(self) -> str:
+        """Rich display in Jupyter and Colab: tables, warnings and the roofline chart."""
+        from ._html import gap_analysis_html
+
+        return gap_analysis_html(self)
+
     def __str__(self) -> str:
         """The ``render()`` report, so ``print(report)`` shows it."""
         return self.render()

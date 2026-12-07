@@ -129,7 +129,13 @@ The components add up to the measured 0.353 ms. Read them from the top:
 - **residual** (38%) is the time the model can't place in any kernel it counts: the
   unmodeled GELU, and Python and framework work between kernels.
 
-Every row is described in [Attribute the gap](../how-to/attribution.md).
+Every row is described in [Attribute the gap](../how-to/attribution.md). In a
+notebook, end a cell with `attribution` to see the same breakdown as a table with
+bars:
+
+```python
+attribution
+```
 
 ## 5. Change the batch size
 
