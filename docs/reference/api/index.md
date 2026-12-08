@@ -18,4 +18,5 @@ in `neural_cost.adapters`. Pages are generated from the docstrings.
 | [Memory](memory.md) | Static memory bounds for inference and training, and activation checkpointing. |
 | [LLM serving](llm-serving.md) | Analytical cost models for Mixture-of-Experts, speculative decoding, paged attention, continuous batching, state space models, quantization and kernel launches. |
 | [Distributed training](distributed.md) | 3D parallelism cost estimates and cluster topologies. |
+| [Export](export.md) | Send reports to Perfetto, TensorBoard, Weights & Biases and MLflow. |
 | [Hugging Face and plots](huggingface-and-plots.md) | Read model configs from the Hugging Face Hub and draw roofline charts. |

@@ -68,6 +68,11 @@ jax-mps = [
   "jax-mps>=0.11,<0.12; python_version >= '3.12'",
 ]
 tensorflow = ["tensorflow>=2.12"]
+# Exporters (neural_cost.export). Perfetto needs nothing. TensorBoard needs a
+# SummaryWriter (torch's or tensorboardX's) and matplotlib for the roofline image.
+tensorboard = ["tensorboard>=2.12", "tensorboardX>=2.6", "matplotlib>=3.7"]
+wandb = ["wandb>=0.16"]
+mlflow = ["mlflow>=2.9"]
 dev = ["pytest>=7.4", "pytest-cov>=6", "ruff>=0.17", "mypy>=2.4"]
 
 [project.scripts]

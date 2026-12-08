@@ -20,6 +20,7 @@ size", or "CPU vs GPU".
 | TensorFlow / Keras | `pip install "neural-cost[tensorflow]"` |
 | JAX on the Apple GPU via jax-mps | `pip install "neural-cost[jax,jax-mps]"`. jax-mps 0.11.x needs jax/jaxlib 0.11.x and Python ≥ 3.12, and the extra pins jax to match. Run with `JAX_PLATFORMS=mps`. |
 | JAX on the Apple GPU via jax-metal | `pip install "neural-cost[jax-metal]"`. It pins jax/jaxlib 0.4.34, the only versions jax-metal 0.1.1 works with, so use Python ≤ 3.13. Run with `JAX_PLATFORMS=METAL`. Never install both plugin extras. |
+| Log reports to TensorBoard, W&B or MLflow | `pip install "neural-cost[tensorboard]"`, `"neural-cost[wandb]"` or `"neural-cost[mlflow]"` |
 
 The core package has no dependencies. Without a GPU plugin, JAX on a Mac
 silently runs on the CPU, so check `jax.devices()[0].platform`.
@@ -178,6 +179,21 @@ FLOPs and bytes, regime and efficiency changes, and coverage on both sides. A
 `WARNING` line means the device, hardware spec or input shapes differ, so the
 runs are not comparable. In Python: `nc.diff_reports(nc.load_report(a),
 nc.load_report(b))`.
+
+## Export to Perfetto, TensorBoard, W&B or MLflow
+
+`report.save_chrome_trace("trace.json")` writes Chrome trace JSON for
+https://ui.perfetto.dev: the measured median and every timed sample beside the
+roofline bound and each operation's own bound (click a slice for its FLOPs,
+bytes and regime). `report.log_to_tensorboard(writer_or_logdir, step)` writes
+the scalars from `nc.report_metrics(report)` (`median_seconds`,
+`lower_bound_seconds`, `efficiency`, `coverage`, `samples`, `relative_spread`,
+...), the report text and the roofline chart. `report.log_to_wandb()` (active
+run, or `run=`) and `report.log_to_mlflow()` log the same metrics, tag the run
+with device, hardware, regime and coverage, and upload `report.json` (readable
+by `neural-cost diff`), `trace.json` and `roofline.svg` as an artifact. Both
+`GapAnalysis` and `PipelineReport` have these methods. Log `coverage` beside
+`efficiency`.
 
 ## Interpreting the report
 

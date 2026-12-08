@@ -171,6 +171,58 @@ class PipelineReport:
             raise TypeError(f"{path} holds a {type(report).__name__}, not a PipelineReport")
         return report
 
+    def save_chrome_trace(self, path: str | Path) -> Path:
+        """Write the report as Chrome trace JSON for https://ui.perfetto.dev.
+
+        See ``neural_cost.export.chrome_trace`` for what each track shows.
+
+        Args:
+            path: The file to write.
+
+        Returns:
+            The path written.
+        """
+        from .export import save_chrome_trace
+
+        return save_chrome_trace(self, path)
+
+    def log_to_tensorboard(self, writer: Any, step: int = 0, **kwargs: Any) -> None:
+        """Write scalars, the report text and the roofline chart to TensorBoard.
+
+        Args:
+            writer: A ``SummaryWriter`` (torch or tensorboardX) or a log directory.
+            step: The global step to log at.
+            **kwargs: ``prefix`` and ``image``, as for ``neural_cost.export.log_to_tensorboard``.
+        """
+        from .export import log_to_tensorboard
+
+        log_to_tensorboard(self, writer, step, **kwargs)
+
+    def log_to_wandb(self, run: Any = None, step: int | None = None, **kwargs: Any) -> None:
+        """Log metrics, tags and the saved report as an artifact to Weights & Biases.
+
+        Args:
+            run: The run from ``wandb.init()``; defaults to the active run.
+            step: The step to log the metrics at.
+            **kwargs: ``prefix`` and ``artifact_name``, as for
+                ``neural_cost.export.log_to_wandb``.
+        """
+        from .export import log_to_wandb
+
+        log_to_wandb(self, run, step, **kwargs)
+
+    def log_to_mlflow(self, step: int | None = None, **kwargs: Any) -> None:
+        """Log metrics, tags and the saved report as artifacts to the active MLflow run.
+
+        Args:
+            step: The step to log the metrics at.
+            **kwargs: ``prefix`` and ``artifact_path``, as for
+                ``neural_cost.export.log_to_mlflow``.
+        """
+        from .export import log_to_mlflow
+
+        log_to_mlflow(self, step, **kwargs)
+
     def _repr_html_(self) -> str:
         """Rich display in Jupyter and Colab: the stage table with share bars."""
         from ._html import pipeline_report_html
