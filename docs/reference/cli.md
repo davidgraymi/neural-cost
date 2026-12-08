@@ -71,10 +71,10 @@ neural-cost profile [options] [model]
 | `--width` `WIDTH` | Image width for ConvNet. | `224` |
 | `--kernel-size` `KERNEL_SIZE` | Kernel size for ConvNet. | `3` |
 | `--quantization`, `-q` `QUANTIZATION` | Quantization scheme (e.g. w4a16_awq, w8a8_fp8). Models weight compression and dequantization tax. One of `w4a16_awq`, `w4a16_gptq`, `w8a16`, `w8a8_fp8`, `w8a8_int8`, `w4a4_fp4`. |  |
-| `--num-kernels` `NUM_KERNELS` | Number of dispatched kernels to model host CPU launch overhead floor. |  |
-| `--launch-overhead-us` `LAUNCH_OVERHEAD_US` | Host CPU launch overhead per kernel in microseconds (default: 5.0 us). | `5.0` |
 | `--checkpointing` `CHECKPOINTING` | Activation checkpointing policy (none, full, selective) for training memory modeling. One of `none`, `full`, `selective`. |  |
 | `--training` | Model training pass (forward + backward + Adam moments) instead of inference only. |  |
+| `--num-kernels` `NUM_KERNELS` | Number of dispatched kernels to model host CPU launch overhead floor. |  |
+| `--launch-overhead-us` `LAUNCH_OVERHEAD_US` | Host CPU launch overhead per kernel in microseconds (default: 5.0 us). | `5.0` |
 | `--peak-flops` `PEAK_FLOPS` | Target peak FLOP/s override. |  |
 | `--memory-bandwidth` `MEMORY_BANDWIDTH` | Target memory bandwidth in bytes/s override. |  |
 | `--device-name` `DEVICE_NAME` | Target device name label. |  |
@@ -156,6 +156,53 @@ neural-cost diff [options] baseline candidate
 | `--fail-if-slower` `PERCENT` | Exit with status 1 if the candidate's median time is more than this much slower than the baseline's, e.g. 5%% or 0.05. |  |
 | `--top` `TOP` | Changed operations or stages to list (default: 10; 0 hides them). | `10` |
 | `--json` | Output the comparison as JSON. |  |
+
+## `neural-cost what-if`
+
+Project a workload's roofline lower bound, regime and memory footprint onto other devices and batch sizes, from the published hardware tables and the analytical estimates; nothing runs on a GPU. The workload is code (script.py:build, traced once), a report saved with --save or report.save(), a Hugging Face model ID or config.json, or an architecture (--arch). The numbers are lower bounds, not predicted runtimes.
+
+```text
+neural-cost what-if [options] [model]
+```
+
+| Option | Description | Default |
+|---|---|---|
+| `model` | script.py:build (or module:build) returning (fn, args); a saved report (.json); or a Hugging Face model ID or path to config.json. Omit it to use --arch. If build() takes a batch_size argument, it is re-traced at each batch size; otherwise the traced operations are rescaled. |  |
+| `--hardware` `DEVICES` | Comma-separated devices to compare, e.g. A100,H100,L4. Known: A100, A100-SXM4-80GB, A100-PCIe-80GB, L40S, L40, H100, H100-SXM, H100-PCIe, L4, T4, M1, M1 Pro, M1 Max, M1 Ultra, M2, M2 Pro, M2 Max, M2 Ultra, M3, M3 Pro, M3 Max, M3 Ultra, M4, M4 Pro, M4 Max. |  |
+| `--batch-size`, `-b` `SIZES` | Comma-separated batch sizes, e.g. 1,8,32 (default: the batch as traced or saved; 1 for an architecture). |  |
+| `--precision` `PRECISION` | Precision whose peak FLOP/s to use (default: the workload's element size, or --dtype for an architecture). One of `fp32`, `tf32`, `fp16`, `bf16`, `fp8`, `int8`, `int4`. |  |
+| `--framework` `FRAMEWORK` | With script.py:build: adapter to use (torch, jax, tensorflow); default: inferred. |  |
+| `--json` | Output the projection as JSON. |  |
+| `--model`, `-m` `MODEL_FLAG` | Hugging Face model ID or path to config.json. |  |
+| `--arch` `ARCH` | Architecture family to profile (default: transformer or inferred from model). One of `transformer`, `moe`, `paged-attention`, `mlp`, `convnet`, `ssm`, `mamba`. |  |
+| `--seq-len`, `-s` `SEQ_LEN` | Sequence length (default: 2048). | `2048` |
+| `--embed-dim`, `-d` `EMBED_DIM` | Hidden/embedding dimension (default: 4096). | `4096` |
+| `--num-heads` `NUM_HEADS` | Number of query attention heads (default: 32). | `32` |
+| `--num-kv-heads` `NUM_KV_HEADS` | Number of KV heads for GQA/MQA (default: same as num-heads). |  |
+| `--num-layers`, `-l` `NUM_LAYERS` | Number of transformer layers (default: 32). | `32` |
+| `--intermediate-dim` `INTERMEDIATE_DIM` | FFN/MLP intermediate dimension (default: ~8/3 * embed_dim for SwiGLU or 4 * embed_dim). |  |
+| `--dtype` `DTYPE` | Data precision (default: fp16 or inferred from model). One of `fp32`, `fp16`, `bf16`, `int8`, `fp8`, `int4`. |  |
+| `--num-experts` `NUM_EXPERTS` | Total number of experts in MoE (default: 8). | `8` |
+| `--top-k` `TOP_K` | Number of active experts per token (default: 2). | `2` |
+| `--expert-hidden-dim` `EXPERT_HIDDEN_DIM` | MoE expert hidden dimension. |  |
+| `--expert-type` `EXPERT_TYPE` | MoE expert FFN structure. One of `swiglu`, `mlp`. | `swiglu` |
+| `--decode` | Profile token-by-token autoregressive decode step. |  |
+| `--block-size` `BLOCK_SIZE` | PagedAttention block size in tokens (default: 16). | `16` |
+| `--max-model-len` `MAX_MODEL_LEN` | Max sequence length for contiguous reservation comparison. |  |
+| `--shared-prefix-tokens` `SHARED_PREFIX_TOKENS` | Number of shared prompt tokens for prefix caching. | `0` |
+| `--state-dim` `STATE_DIM` | SSM recurrent state dimension N (default: 16). | `16` |
+| `--expand-factor` `EXPAND_FACTOR` | SSM hidden expansion factor E (default: 2). | `2` |
+| `--conv-kernel-size` `CONV_KERNEL_SIZE` | SSM 1D depthwise convolution filter width (default: 4). | `4` |
+| `--in-features` `IN_FEATURES` | Input feature dimension for MLP. | `1024` |
+| `--out-features` `OUT_FEATURES` | Output feature dimension for MLP. | `1024` |
+| `--in-channels` `IN_CHANNELS` | Input channels for ConvNet. | `3` |
+| `--out-channels` `OUT_CHANNELS` | Output channels for ConvNet. | `64` |
+| `--height` `HEIGHT` | Image height for ConvNet. | `224` |
+| `--width` `WIDTH` | Image width for ConvNet. | `224` |
+| `--kernel-size` `KERNEL_SIZE` | Kernel size for ConvNet. | `3` |
+| `--quantization`, `-q` `QUANTIZATION` | Quantization scheme (e.g. w4a16_awq, w8a8_fp8). Models weight compression and dequantization tax. One of `w4a16_awq`, `w4a16_gptq`, `w8a16`, `w8a8_fp8`, `w8a8_int8`, `w4a4_fp4`. |  |
+| `--checkpointing` `CHECKPOINTING` | Activation checkpointing policy (none, full, selective) for training memory modeling. One of `none`, `full`, `selective`. |  |
+| `--training` | Model training pass (forward + backward + Adam moments) instead of inference only. |  |
 
 ## `neural-cost audit`
 

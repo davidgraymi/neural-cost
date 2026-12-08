@@ -13,7 +13,7 @@ in `neural_cost.adapters`. Pages are generated from the docstrings.
 | [Estimate and analyze](estimate-and-analyze.md) | Describe a workload as operations, estimate its cost, and compare a measurement with the roofline. |
 | [Adapters](adapters.md) | Framework adapters that trace a model into operations and time it. |
 | [Measure](measure.md) | Time functions, multi-stage pipelines and JAX platforms. |
-| [Hardware](hardware.md) | Describe, detect and measure the hardware a workload runs on. |
+| [Hardware](hardware.md) | Describe, detect and measure the hardware a workload runs on, and project it onto other devices. |
 | [Attribution and validation](attribution-and-validation.md) | Split a gap into causes, check that adapters agree, and validate predictions. |
 | [Memory](memory.md) | Static memory bounds for inference and training, and activation checkpointing. |
 | [LLM serving](llm-serving.md) | Analytical cost models for Mixture-of-Experts, speculative decoding, paged attention, continuous batching, state space models, quantization and kernel launches. |

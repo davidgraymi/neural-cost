@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from neural_cost.cli.architectures import (
     profile_convnet,
@@ -20,6 +22,20 @@ from neural_cost.cli.helpers import (
     parse_dtype_bytes,
     resolve_hardware,
 )
+
+if TYPE_CHECKING:
+    from neural_cost.hub import HFModelConfig
+
+#: ``--arch`` choice -> the function that profiles it.
+ARCHITECTURES: dict[str, Callable[[argparse.Namespace, int], dict[str, Any]]] = {
+    "transformer": profile_transformer,
+    "moe": profile_moe,
+    "paged-attention": profile_paged_attention,
+    "mlp": profile_mlp,
+    "convnet": profile_convnet,
+    "ssm": profile_ssm,
+    "mamba": profile_ssm,
+}
 
 
 def register_profile_parser(
@@ -55,6 +71,17 @@ def _add_profile_arguments(parser: argparse.ArgumentParser) -> None:
             "config.json for a static profile."
         ),
     )
+    add_architecture_arguments(parser)
+    _add_profile_options(parser)
+
+
+def add_architecture_arguments(parser: argparse.ArgumentParser, *, batch_size: bool = True) -> None:
+    """Add the options that describe an architecture (``--arch``, ``--model`` and dimensions).
+
+    Args:
+        parser: The command's parser.
+        batch_size: Also add ``--batch-size`` as a single integer.
+    """
     parser.add_argument(
         "--model",
         "-m",
@@ -65,12 +92,15 @@ def _add_profile_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--arch",
-        choices=["transformer", "moe", "paged-attention", "mlp", "convnet", "ssm", "mamba"],
+        choices=list(ARCHITECTURES),
         default=None,
         help="Architecture family to profile (default: transformer or inferred from model).",
     )
     # General dimensions
-    parser.add_argument("--batch-size", "-b", type=int, default=1, help="Batch size (default: 1).")
+    if batch_size:
+        parser.add_argument(
+            "--batch-size", "-b", type=int, default=1, help="Batch size (default: 1)."
+        )
     parser.add_argument(
         "--seq-len", "-s", type=int, default=2048, help="Sequence length (default: 2048)."
     )
@@ -194,20 +224,6 @@ def _add_profile_arguments(parser: argparse.ArgumentParser) -> None:
         help="Quantization scheme (e.g. w4a16_awq, w8a8_fp8). Models weight compression and dequantization tax.",
     )
 
-    # Kernel launch floor
-    parser.add_argument(
-        "--num-kernels",
-        type=int,
-        default=None,
-        help="Number of dispatched kernels to model host CPU launch overhead floor.",
-    )
-    parser.add_argument(
-        "--launch-overhead-us",
-        type=float,
-        default=5.0,
-        help="Host CPU launch overhead per kernel in microseconds (default: 5.0 us).",
-    )
-
     # Training & Checkpointing
     parser.add_argument(
         "--checkpointing",
@@ -220,6 +236,22 @@ def _add_profile_arguments(parser: argparse.ArgumentParser) -> None:
         "--training",
         action="store_true",
         help="Model training pass (forward + backward + Adam moments) instead of inference only.",
+    )
+
+
+def _add_profile_options(parser: argparse.ArgumentParser) -> None:
+    # Kernel launch floor
+    parser.add_argument(
+        "--num-kernels",
+        type=int,
+        default=None,
+        help="Number of dispatched kernels to model host CPU launch overhead floor.",
+    )
+    parser.add_argument(
+        "--launch-overhead-us",
+        type=float,
+        default=5.0,
+        help="Host CPU launch overhead per kernel in microseconds (default: 5.0 us).",
     )
 
     # Hardware & output
@@ -344,76 +376,98 @@ def run_code_profile(args: argparse.Namespace, target: str) -> int:
     return 0
 
 
+def apply_model_config(args: argparse.Namespace) -> HFModelConfig | None:
+    """Load ``args.model`` (a Hugging Face ID or config.json) onto ``args`` and set defaults.
+
+    Args:
+        args: Parsed architecture arguments. ``model_flag`` or ``model`` names
+            the model; without one, ``--arch`` defaults to transformer.
+
+    Returns:
+        The model's config, or ``None`` when no model was named.
+    """
+    target_model = getattr(args, "model_flag", None) or args.model
+    if not target_model:
+        if args.arch is None:
+            args.arch = "transformer"
+        if args.dtype is None:
+            args.dtype = "fp16"
+        return None
+
+    from neural_cost.hub import from_huggingface
+
+    hf_cfg = from_huggingface(target_model)
+    if args.arch is None:
+        args.arch = hf_cfg.architecture
+    args.embed_dim = hf_cfg.embed_dim
+    args.num_layers = hf_cfg.num_layers
+    args.num_heads = hf_cfg.num_heads
+    args.num_kv_heads = hf_cfg.num_kv_heads
+    args.intermediate_dim = hf_cfg.intermediate_dim
+    if hf_cfg.num_experts is not None:
+        args.num_experts = hf_cfg.num_experts
+        args.expert_hidden_dim = hf_cfg.intermediate_dim
+    if hf_cfg.top_k is not None:
+        args.top_k = hf_cfg.top_k
+    if hf_cfg.state_dim is not None:
+        args.state_dim = hf_cfg.state_dim
+    if hf_cfg.expand_factor is not None:
+        args.expand_factor = hf_cfg.expand_factor
+    if hf_cfg.conv_kernel_size is not None:
+        args.conv_kernel_size = hf_cfg.conv_kernel_size
+    if args.dtype is None:
+        args.dtype = (
+            hf_cfg.dtype
+            if hf_cfg.dtype in ["fp32", "fp16", "bf16", "int8", "fp8", "int4"]
+            else "fp16"
+        )
+    return hf_cfg
+
+
+def profile_architecture(args: argparse.Namespace) -> dict[str, Any]:
+    """The static profile of ``args.arch`` at ``args.batch_size``, from ``architectures``.
+
+    Args:
+        args: Parsed architecture arguments, after ``apply_model_config``.
+
+    Returns:
+        The profile dict, with at least ``flops``, ``total_bytes`` and
+        ``arithmetic_intensity``.
+
+    Raises:
+        ValueError: For an unknown architecture.
+    """
+    if args.arch not in ARCHITECTURES:
+        raise ValueError(f"unknown architecture: {args.arch}")
+    return ARCHITECTURES[args.arch](args, parse_dtype_bytes(args.dtype))
+
+
+_MODEL_LOAD_ERRORS = (
+    FileNotFoundError,
+    PermissionError,
+    ConnectionError,
+    ValueError,
+    RuntimeError,
+    OSError,
+)
+
+
 def run_profile(args: argparse.Namespace) -> int:
     """Run ``neural-cost profile`` and return its exit status."""
     target_model = getattr(args, "model_flag", None) or args.model
     if is_code_target(target_model):
         return run_code_profile(args, target_model)
-    hf_cfg = None
-    if target_model:
-        from neural_cost.hub import from_huggingface
-
-        try:
-            hf_cfg = from_huggingface(target_model)
-        except (
-            FileNotFoundError,
-            PermissionError,
-            ConnectionError,
-            ValueError,
-            RuntimeError,
-            OSError,
-        ) as e:
-            sys.stderr.write(f"Error loading Hugging Face model '{target_model}': {e}\n")
-            return 1
-
-        if args.arch is None:
-            args.arch = hf_cfg.architecture
-        args.embed_dim = hf_cfg.embed_dim
-        args.num_layers = hf_cfg.num_layers
-        args.num_heads = hf_cfg.num_heads
-        args.num_kv_heads = hf_cfg.num_kv_heads
-        args.intermediate_dim = hf_cfg.intermediate_dim
-        if hf_cfg.num_experts is not None:
-            args.num_experts = hf_cfg.num_experts
-            args.expert_hidden_dim = hf_cfg.intermediate_dim
-        if hf_cfg.top_k is not None:
-            args.top_k = hf_cfg.top_k
-        if hf_cfg.state_dim is not None:
-            args.state_dim = hf_cfg.state_dim
-        if hf_cfg.expand_factor is not None:
-            args.expand_factor = hf_cfg.expand_factor
-        if hf_cfg.conv_kernel_size is not None:
-            args.conv_kernel_size = hf_cfg.conv_kernel_size
-        if args.dtype is None:
-            args.dtype = (
-                hf_cfg.dtype
-                if hf_cfg.dtype in ["fp32", "fp16", "bf16", "int8", "fp8", "int4"]
-                else "fp16"
-            )
-    else:
-        if args.arch is None:
-            args.arch = "transformer"
-        if args.dtype is None:
-            args.dtype = "fp16"
-
-    dtype_bytes = parse_dtype_bytes(args.dtype)
+    try:
+        hf_cfg = apply_model_config(args)
+    except _MODEL_LOAD_ERRORS as e:
+        sys.stderr.write(f"Error loading Hugging Face model '{target_model}': {e}\n")
+        return 1
 
     # 1. Profile architecture
-    if args.arch == "transformer":
-        res = profile_transformer(args, dtype_bytes)
-    elif args.arch == "moe":
-        res = profile_moe(args, dtype_bytes)
-    elif args.arch == "paged-attention":
-        res = profile_paged_attention(args, dtype_bytes)
-    elif args.arch == "mlp":
-        res = profile_mlp(args, dtype_bytes)
-    elif args.arch == "convnet":
-        res = profile_convnet(args, dtype_bytes)
-    elif args.arch in ("ssm", "mamba"):
-        res = profile_ssm(args, dtype_bytes)
-    else:
+    if args.arch not in ARCHITECTURES:
         sys.stderr.write(f"Unknown architecture: {args.arch}\n")
         return 1
+    res = profile_architecture(args)
 
     if hf_cfg:
         res["model_id"] = hf_cfg.model_id

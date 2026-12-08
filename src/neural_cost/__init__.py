@@ -104,6 +104,8 @@ from .hardware import (
 from .hardware_detect import (
     DetectionResult,
     detect_hardware,
+    get_hardware_preset,
+    hardware_preset_names,
     measure_device,
     normalize_device_type,
 )
@@ -146,6 +148,7 @@ from .validation import (
     validate_lower_bound,
     validate_predictor,
 )
+from .whatif import RidgeCrossing, WhatIfReport, WhatIfRow, scale_batch, what_if
 
 __all__ = [
     "INTERCONNECT_PRESETS",
@@ -197,6 +200,7 @@ __all__ = [
     "QuantizationGapAnalysis",
     "QuantizationSpec",
     "ReportDiff",
+    "RidgeCrossing",
     "RooflinePoint",
     "SSMCostEstimate",
     "SSMGapAnalysis",
@@ -207,6 +211,8 @@ __all__ = [
     "StageResult",
     "ValidationCase",
     "ValidationReport",
+    "WhatIfReport",
+    "WhatIfRow",
     "Workload",
     "__version__",
     "acceptance_profile_from_lengths",
@@ -255,9 +261,11 @@ __all__ = [
     "from_huggingface",
     "generate_roofline_svg",
     "get_adapter",
+    "get_hardware_preset",
     "get_interconnect_preset",
     "get_precision_format",
     "get_quantization_preset",
+    "hardware_preset_names",
     "infer_framework",
     "load_report",
     "log_to_mlflow",
@@ -276,7 +284,9 @@ __all__ = [
     "save_chrome_trace",
     "save_report",
     "save_roofline_svg",
+    "scale_batch",
     "validate_lower_bound",
     "validate_predictor",
+    "what_if",
     "write_artifacts",
 ]
