@@ -8,7 +8,8 @@ description: "How neural-cost models a workload: portable operations, static pro
 3. The **static profile** turns operations into FLOPs, tensor traffic, parameter bytes and activation bounds.
 4. The **dynamic tracer** measures runtime, allocator telemetry and (for PyTorch) profiler events.
 5. **Hardware detection** (chip table, STREAM triad, `nvidia-smi`, CPU fallback) produces a `HardwareSpec` with peak FLOP/s and bandwidth.
-6. **Gap analysis** combines all three into roofline efficiency, memory overhead and findings.
+6. **Gap analysis** combines all three into roofline efficiency, memory overhead, findings and
+   [suggestions](suggestions.md): specific changes ranked by their estimated payoff.
 
 The [operations reference](../reference/operations.md) lists every operation kind and the layers each adapter captures.
 

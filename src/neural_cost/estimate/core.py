@@ -617,6 +617,46 @@ _FUSIBLE_CONSUMER_KINDS = {
 }
 
 
+def fusion_groups(operations: Iterable[Operation]) -> tuple[tuple[int, int, int], ...]:
+    """Find the producer-consumer chains ``estimate_fused_operations`` assumes fused.
+
+    Args:
+        operations: Operations in execution order.
+
+    Returns:
+        One ``(start, stop, eliminated_bytes)`` per chain: the operations
+        ``operations[start:stop]`` run as one kernel, and ``eliminated_bytes``
+        is the intermediate traffic (each intermediate written once and read
+        once) that fusion keeps on chip.
+    """
+    op_list = list(operations)
+    groups: list[tuple[int, int, int]] = []
+    i = 0
+    while i < len(op_list):
+        last_out_shape = op_list[i].output
+        last_dtype = op_list[i].dtype_bytes
+        eliminated = 0
+        j = i + 1
+        while j < len(op_list):
+            next_op = op_list[j]
+            if not (
+                next_op.kind in _FUSIBLE_CONSUMER_KINDS
+                and next_op.inputs
+                and next_op.inputs[0] == last_out_shape
+            ):
+                break
+            eliminated += 2 * numel(last_out_shape) * min(last_dtype, next_op.dtype_bytes)
+            last_out_shape = next_op.output
+            last_dtype = next_op.dtype_bytes
+            j += 1
+        if j > i + 1:
+            groups.append((i, j, eliminated))
+            i = j
+        else:
+            i += 1
+    return tuple(groups)
+
+
 def estimate_fused_operations(operations: Iterable[Operation]) -> FusedCostEstimate:
     """Estimate theoretical work and reduced tensor traffic under operator fusion.
 
@@ -630,40 +670,10 @@ def estimate_fused_operations(operations: Iterable[Operation]) -> FusedCostEstim
     if not op_list:
         return FusedCostEstimate(unfused, 0, 0, 0, 0)
 
-    eliminated_read_bytes = 0
-    eliminated_write_bytes = 0
-    fused_groups = 0
-
-    i = 0
-    while i < len(op_list):
-        current_op = op_list[i]
-        fused_with_current = False
-        j = i + 1
-        last_out_shape = current_op.output
-        last_dtype = current_op.dtype_bytes
-
-        while j < len(op_list):
-            next_op = op_list[j]
-            if (
-                next_op.kind in _FUSIBLE_CONSUMER_KINDS
-                and next_op.inputs
-                and next_op.inputs[0] == last_out_shape
-            ):
-                intermediate_bytes = numel(last_out_shape) * min(last_dtype, next_op.dtype_bytes)
-                eliminated_write_bytes += intermediate_bytes
-                eliminated_read_bytes += intermediate_bytes
-                fused_with_current = True
-                last_out_shape = next_op.output
-                last_dtype = next_op.dtype_bytes
-                j += 1
-            else:
-                break
-
-        if fused_with_current:
-            fused_groups += 1
-            i = j
-        else:
-            i += 1
+    groups = fusion_groups(op_list)
+    # Each intermediate is written once and read once.
+    eliminated_read_bytes = eliminated_write_bytes = sum(g[2] for g in groups) // 2
+    fused_groups = len(groups)
 
     fused_read = max(0, unfused.read_bytes - eliminated_read_bytes)
     fused_write = max(0, unfused.write_bytes - eliminated_write_bytes)

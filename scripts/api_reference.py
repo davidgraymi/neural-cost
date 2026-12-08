@@ -41,6 +41,8 @@ PAGES: dict[str, tuple[str, str, str, list[str]]] = {
             "GapAnalysis",
             "analyze_layers_gap",
             "LayerGapAnalysis",
+            "suggest",
+            "Suggestion",
             "device_mismatch",
             "Coverage",
             "save_report",

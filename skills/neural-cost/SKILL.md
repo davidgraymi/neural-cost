@@ -228,6 +228,13 @@ by `neural-cost diff`), `trace.json` and `roofline.svg` as an artifact. Both
   `attribute_gap(...)` splits the gap into components.
 - The per-op table ranks operations by share of the lower bound. Use
   `sort="bytes"` to find where the traffic goes.
+- `report.suggestions` turns the findings into specific changes, ranked by
+  estimated time saved: fuse a named chain of operations, collapse kernel
+  launches (`jax.jit`, CUDA graphs), switch fp32 to bf16, or a batch size that
+  crosses the ridge. Each `Suggestion` has `rule`, `message`,
+  `baseline_seconds`, `estimated_seconds` and `saved_seconds`; `render()` lists
+  them under `suggestions`. They are roofline hypotheses: verify the premise
+  and measure again before claiming the saving.
 
 ## Caveats you must check
 
