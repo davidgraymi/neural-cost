@@ -549,8 +549,10 @@ def test_annotate_trace_error_adds_a_note() -> None:
     error = ValueError("bad")
     annotate_trace_error(error, "jax", model, (1,), "module 'fc'", hint="Do this.")
     assert error.__notes__ == [
-        "neural-cost: tracing test_annotate_trace_error_adds_a_note.<locals>.model with the jax "
-        "adapter failed inside module 'fc' on inputs (int). Do this."
+        (
+            "neural-cost: tracing test_annotate_trace_error_adds_a_note.<locals>.model with the "
+            "jax adapter failed inside module 'fc' on inputs (int). Do this."
+        )
     ]
 
 
