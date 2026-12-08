@@ -260,7 +260,10 @@ def _hardware_warnings(baseline: Any, candidate: Any) -> list[str]:
     a_device = getattr(baseline.measurement, "device", None)
     b_device = getattr(candidate.measurement, "device", None)
     if a_device and b_device and a_device != b_device:
-        warnings.append(f"Device differs: baseline ran on {a_device}, candidate on {b_device}.")
+        warnings.append(
+            f"Device differs: baseline ran on {a_device}, candidate on {b_device}. "
+            "Rerun both on the same device to compare times."
+        )
     a_hw, b_hw = baseline.hardware, candidate.hardware
     if (
         a_hw is not None
@@ -275,7 +278,8 @@ def _hardware_warnings(baseline: Any, candidate: Any) -> list[str]:
             f"Hardware spec differs: baseline '{a_hw.name}' ({a_hw.peak_flops / 1e12:.2f} TFLOP/s, "
             f"{a_hw.memory_bandwidth / 1e9:.1f} GB/s), candidate '{b_hw.name}' "
             f"({b_hw.peak_flops / 1e12:.2f} TFLOP/s, {b_hw.memory_bandwidth / 1e9:.1f} GB/s); "
-            "efficiencies are scored against different peaks."
+            "efficiencies are scored against different peaks. Analyze both runs with the "
+            "same HardwareSpec to compare efficiencies."
         )
     return warnings
 
@@ -288,7 +292,9 @@ def _diff_gap(baseline: GapAnalysis, candidate: GapAnalysis) -> ReportDiff:
         and baseline.input_shapes != candidate.input_shapes
     ):
         warnings.append(
-            f"Input shapes differ: {list(baseline.input_shapes)} vs {list(candidate.input_shapes)}."
+            f"Input shapes differ: {list(baseline.input_shapes)} vs "
+            f"{list(candidate.input_shapes)}. Profile both with the same inputs to compare "
+            "like with like."
         )
     before = _named([(layer.name, layer) for layer in baseline.layer_analyses])
     after = _named([(layer.name, layer) for layer in candidate.layer_analyses])
@@ -347,12 +353,16 @@ def _diff_pipeline(baseline: PipelineReport, candidate: PipelineReport) -> Repor
     a_total, b_total = baseline.measured_total, candidate.measured_total
     if (a_total is None) != (b_total is None):
         warnings.append(
-            "Only one run measured the end-to-end total; times compare a total with a stage sum."
+            "Only one run measured the end-to-end total; times compare a total with a stage "
+            "sum. Pass total= to both pipelines (or neither)."
         )
     a_device = getattr(a_total, "device", None)
     b_device = getattr(b_total, "device", None)
     if a_device and b_device and a_device != b_device:
-        warnings.append(f"Device differs: baseline ran on {a_device}, candidate on {b_device}.")
+        warnings.append(
+            f"Device differs: baseline ran on {a_device}, candidate on {b_device}. "
+            "Rerun both on the same device to compare times."
+        )
     before = _named([(stage.name, stage) for stage in baseline.stages])
     after = _named([(stage.name, stage) for stage in candidate.stages])
     rows = []

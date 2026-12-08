@@ -56,13 +56,20 @@ class Operation:
         valid_kinds = get_args(OperationKind)
         if self.kind not in valid_kinds:
             raise ValueError(
-                f"unsupported operation kind {self.kind!r}; must be one of {valid_kinds}"
+                f"unsupported operation kind {self.kind!r}; must be one of {valid_kinds}, "
+                "or use kind='custom' with attrs['flops'] for anything else"
             )
         if self.dtype_bytes <= 0:
-            raise ValueError("dtype_bytes must be positive")
+            raise ValueError(
+                f"operation {self.name!r}: dtype_bytes must be positive "
+                f"(4 for float32, 2 for bfloat16), got {self.dtype_bytes}"
+            )
         for shape in (*self.inputs, self.output):
             if any(d <= 0 for d in shape):
-                raise ValueError("shapes must contain only positive dimensions")
+                raise ValueError(
+                    f"operation {self.name!r}: shape {shape} has a non-positive dimension; "
+                    "use concrete sizes of at least 1 (omit empty tensors)"
+                )
 
 
 def numel(shape: tuple[int, ...]) -> int:
@@ -82,7 +89,10 @@ def number_attr(operation: Operation, name: str, default: float | None = None) -
     if name in operation.attrs:
         value = operation.attrs[name]
     elif default is None:
-        raise KeyError(name)
+        raise KeyError(
+            f"operation {operation.name!r} ({operation.kind}) needs attrs[{name!r}]; "
+            f"set it on the Operation"
+        )
     else:
         value = default
     if isinstance(value, tuple):

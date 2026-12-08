@@ -122,7 +122,10 @@ class GapAnalysis:
 
         report = load_report(path)
         if not isinstance(report, cls):
-            raise TypeError(f"{path} holds a {type(report).__name__}, not a GapAnalysis")
+            raise TypeError(
+                f"{path} holds a {type(report).__name__}, not a GapAnalysis; "
+                "load it with neural_cost.load_report(path)"
+            )
         return report
 
     def _timing_note(self) -> str:
@@ -470,7 +473,8 @@ def device_mismatch(measurement: Measurement, hardware: HardwareSpec) -> str | N
     return (
         f"Device mismatch: the measurement ran on {measured} ({device}) but the "
         f"hardware spec '{hardware.name}' describes a {hardware.device_type}; efficiency figures "
-        f"are not meaningful. Use detect_hardware(device=...) for the device in use."
+        f"are not meaningful. Score it against the device the run used: "
+        f"pass detect_hardware(device={device!r})[0] as the hardware."
     )
 
 
@@ -757,7 +761,7 @@ def analyze_speculative_decoding(
     )
 
     if gamma <= 0:
-        raise ValueError("gamma (speculation depth) must be positive")
+        raise ValueError(f"gamma (speculation depth) must be at least 1, got {gamma}")
     profile = _acceptance_profile(gamma, acceptance_rate)
     alpha = _uniform_equivalent_alpha(gamma, acceptance_rate)
 
@@ -1214,7 +1218,10 @@ def analyze_distributed_gap(
 ) -> DistributedGapAnalysis:
     """Analyze communication rooflines, scaling efficiency, and MFU for 3D parallelism."""
     if overlap_efficiency < 0.0 or overlap_efficiency > 1.0:
-        raise ValueError("overlap_efficiency must be between 0.0 and 1.0")
+        raise ValueError(
+            f"overlap_efficiency must be between 0.0 (no overlap) and 1.0 (full overlap), "
+            f"got {overlap_efficiency}"
+        )
 
     # 1. Compute time per device
     t_comp = (
@@ -1386,7 +1393,9 @@ def analyze_kernel_launch_floor(
     if model_arithmetic_floor_seconds <= 0:
         raise ValueError("model_arithmetic_floor_seconds must be positive")
     if launch_overhead_seconds < 0:
-        raise ValueError("launch_overhead_seconds cannot be negative")
+        raise ValueError(
+            f"launch_overhead_seconds must be non-negative, got {launch_overhead_seconds}"
+        )
 
     total_launch_floor = num_kernels * launch_overhead_seconds
     effective_floor = max(model_arithmetic_floor_seconds, total_launch_floor)

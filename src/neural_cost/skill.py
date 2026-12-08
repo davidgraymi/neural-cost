@@ -23,7 +23,10 @@ def skill_text() -> str:
     source = Path(__file__).resolve().parents[2] / "skills" / SKILL_NAME / "SKILL.md"
     if source.is_file():
         return source.read_text(encoding="utf-8")
-    raise FileNotFoundError("the neural-cost skill is not bundled with this installation")
+    raise FileNotFoundError(
+        "the neural-cost skill is not bundled with this installation; reinstall it with "
+        "pip install --force-reinstall neural-cost"
+    )
 
 
 def skill_body() -> str:

@@ -341,7 +341,9 @@ def run_code_profile(args: argparse.Namespace, target: str) -> int:
 
     built = load_target(target)()
     if not isinstance(built, tuple) or len(built) not in (2, 3):
-        raise TypeError(f"{target} must return (fn, args)")
+        raise TypeError(
+            f"{target} must return (fn, args), got {type(built).__name__}; e.g. return model, (x,)"
+        )
     if len(built) == 3 and built[2]:
         raise TypeError(f"{target}: keyword arguments are not supported; close over them")
     function, inputs = built[0], built[1]

@@ -13,6 +13,8 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from ._links import OPERATIONS_REFERENCE_URL
+
 DEFAULT_COVERAGE_THRESHOLD = 0.9
 
 
@@ -38,7 +40,9 @@ class Coverage:
 
     def __post_init__(self) -> None:
         if min(self.modeled, self.free, self.unmodeled, self.unmodeled_output_bytes) < 0:
-            raise ValueError("coverage counts must be non-negative")
+            raise ValueError(
+                "coverage counts must be non-negative; build Coverage with Coverage.from_counts()"
+            )
 
     @property
     def total(self) -> int:
@@ -77,7 +81,17 @@ class Coverage:
         """A warning when coverage is below ``threshold``, otherwise ``None``."""
         if self.fraction >= threshold:
             return None
+        missing = ""
+        if self.unmodeled_primitives and self.total:
+            top = ", ".join(
+                f"{name} x{count} ({count / self.total:.0%})"
+                for name, count in self.unmodeled_primitives[:3]
+            )
+            more = len(self.unmodeled_primitives) - 3
+            missing = f" Unmodeled: {top}{f', +{more} more' if more > 0 else ''}."
         return (
             f"Low coverage: only {self.fraction:.1%} of the traced {self.unit} were modeled; "
-            "the roofline bound and efficiency describe part of the workload, not all of it."
+            f"the roofline bound and efficiency describe part of the workload, not all of it."
+            f"{missing} Add the missing work as portable Operation entries, or open an issue "
+            f"to model them; supported kinds: {OPERATIONS_REFERENCE_URL}"
         )
