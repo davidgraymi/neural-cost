@@ -435,12 +435,7 @@ def profile_architecture(args: argparse.Namespace) -> dict[str, Any]:
     Returns:
         The profile dict, with at least ``flops``, ``total_bytes`` and
         ``arithmetic_intensity``.
-
-    Raises:
-        ValueError: For an unknown architecture.
     """
-    if args.arch not in ARCHITECTURES:
-        raise ValueError(f"unknown architecture: {args.arch}")
     return ARCHITECTURES[args.arch](args, parse_dtype_bytes(args.dtype))
 
 

@@ -383,3 +383,101 @@ def test_cli_code_target(tmp_path, capsys, factory, method):
     assert data["coverage_fraction"] is not None
     flops = {row["batch_size"]: row["flops"] for row in data["rows"]}
     assert flops[16] == pytest.approx(8 * flops[2])
+
+
+# -- edge cases ---------------------------------------------------------------
+
+
+def test_scale_batch_plain_matmul_and_float_flops():
+    matmul = Operation("mm", "matmul", ((8, 16), (16, 4)), (8, 4), 4)
+    custom = Operation("c", "custom", ((8, 3),), (8, 3), 4, {"flops": 2.5})
+    scaled_matmul, scaled_custom = scale_batch([matmul, custom], 8, 2)
+    assert scaled_matmul.inputs == ((2, 16), (16, 4))
+    assert scaled_custom.attrs["flops"] == pytest.approx(0.625)
+
+
+def test_what_if_without_a_known_batch():
+    report = what_if(mlp(8), "A100")
+    (row,) = report.rows
+    assert row.batch_size is None and row.samples_per_second is None
+    assert report.crossings == ()
+    assert "batch size where" not in report.render()
+    with pytest.raises(KeyError, match="no row"):
+        report.row("H100")
+
+
+def test_what_if_report_with_full_coverage_has_no_warning():
+    from dataclasses import replace
+
+    coverage = nc.Coverage(modeled=3, free=0, unmodeled=0)
+    report = replace(_gap_report(), coverage=coverage).what_if("H100")
+    text = report.render()
+    assert "coverage: 100.0%" in text and "WARNING" not in text
+
+
+def test_gap_analysis_without_input_shapes_projects_as_traced():
+    ops = mlp(8)
+    report = nc.analyze_gap(
+        estimate_operations(ops),
+        nc.Measurement(1e-3, (1e-3,)),
+        nc.get_hardware_preset("A100"),
+        operations=ops,
+    )
+    (row,) = report.what_if("H100").rows
+    assert row.batch_size is None
+
+
+def test_what_if_retrace_needs_hardware():
+    with pytest.raises(ValueError, match="hardware"):
+        what_if(lambda batch: mlp(batch), batch_size=[1, 2])
+
+
+def test_ridge_crossing_never_when_traffic_is_flat():
+    from neural_cost.whatif import WorkloadPoint, _ridge_crossing
+
+    spec = HardwareSpec("dev", 1e12, 1e11)
+    flat = WorkloadPoint(1, 10.0, 100.0, None, None)
+    crossing = _ridge_crossing(spec, flat, replace_batch(flat, 2))
+    assert crossing.batch_size is None and crossing.limit_intensity is None
+    from neural_cost.whatif import _crossing_text
+
+    assert _crossing_text(crossing) == "never (ridge 10.0 FLOP/byte)"
+
+
+def replace_batch(point, batch):
+    from dataclasses import replace
+
+    return replace(point, batch_size=batch)
+
+
+def test_formatters_and_empty_precision():
+    from neural_cost.whatif import _bytes, _count, _precision_of, _seconds
+
+    assert _seconds(2.0) == "2.000 s"
+    assert _seconds(2e-3) == "2.000 ms"
+    assert _seconds(2e-6) == "2.00 us"
+    assert _bytes(12) == "12 B"
+    assert _bytes(3 * 1024**4) == "3.0 TB"
+    assert _count(5e12) == "5T"
+    assert _precision_of([]) == "fp32"
+
+
+def test_cli_code_target_must_return_fn_and_args(tmp_path, capsys):
+    bench = tmp_path / "bad.py"
+    bench.write_text(
+        "def build():\n    return 1\n\ndef kw():\n    return (len, ((1,),), {'a': 1})\n"
+    )
+    with pytest.raises(SystemExit):
+        main(["what-if", f"{bench}:build", "--hardware", "A100"])
+    assert "must return (fn, args)" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["what-if", f"{bench}:kw", "--hardware", "A100"])
+    assert "keyword arguments" in capsys.readouterr().err
+
+
+def test_cli_unreadable_json_is_not_a_saved_report(tmp_path, capsys):
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json")
+    with pytest.raises(SystemExit):
+        main(["what-if", str(broken), "--hardware", "A100"])
+    assert capsys.readouterr().err

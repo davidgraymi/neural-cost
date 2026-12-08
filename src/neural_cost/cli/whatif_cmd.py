@@ -132,10 +132,7 @@ def _code_projection(args: argparse.Namespace, target: str) -> WhatIfReport:
         inputs = built[1]
         return built[0], tuple(inputs) if isinstance(inputs, (list, tuple)) else (inputs,)
 
-    try:
-        takes_batch = "batch_size" in inspect.signature(build).parameters
-    except (TypeError, ValueError):
-        takes_batch = False
+    takes_batch = "batch_size" in inspect.signature(build).parameters
     function, inputs = unpack(build())
     adapter = get_adapter(args.framework or infer_framework(function, inputs))
     operations = tuple(adapter.operations(function, inputs))

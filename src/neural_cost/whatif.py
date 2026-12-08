@@ -200,7 +200,7 @@ class WhatIfRow:
     @property
     def samples_per_second(self) -> float | None:
         """Throughput bound, ``batch_size / bound_seconds``, when the batch size is known."""
-        if self.batch_size is None or self.bound_seconds <= 0:
+        if self.batch_size is None:
             return None
         return self.batch_size / self.bound_seconds
 
