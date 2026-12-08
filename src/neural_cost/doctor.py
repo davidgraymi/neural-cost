@@ -73,17 +73,8 @@ class FrameworkInfo:
 
 def _release(version: str | None) -> tuple[int, ...]:
     """Leading numeric components of a version string: ``"0.4.34.dev1"`` -> ``(0, 4, 34)``."""
-    if not version:
-        return ()
-    parts: list[int] = []
-    for piece in version.split("."):
-        match = re.match(r"\d+", piece)
-        if match is None:
-            break
-        parts.append(int(match.group()))
-        if match.group() != piece:
-            break
-    return tuple(parts)
+    match = re.match(r"\d+(?:\.\d+)*", version or "")
+    return tuple(int(part) for part in match.group().split(".")) if match else ()
 
 
 def _minor(version: str | None) -> tuple[int, ...]:
@@ -92,12 +83,11 @@ def _minor(version: str | None) -> tuple[int, ...]:
 
 def installed_versions() -> dict[str, str]:
     """Versions of every installed distribution, keyed by normalized name (``jax-mps``)."""
-    versions: dict[str, str] = {}
-    for dist in metadata.distributions():
-        name = dist.metadata["Name"]
-        if name:
-            versions[re.sub(r"[-_.]+", "-", name).lower()] = dist.version
-    return versions
+    return {
+        re.sub(r"[-_.]+", "-", dist.metadata["Name"]).lower(): dist.version
+        for dist in metadata.distributions()
+        if dist.metadata["Name"]
+    }
 
 
 # ---------------------------------------------------------------------------

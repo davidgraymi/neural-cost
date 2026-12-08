@@ -1,6 +1,7 @@
 """neural-cost doctor: each environment check with its condition mocked (issue #185)."""
 
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -236,3 +237,110 @@ def test_run_checks_on_this_machine():
     checks = doctor.run_checks()
     assert checks and all(c.status in (OK, WARN, FAIL, SKIP) for c in checks)
     assert all(c.fix for c in checks if c.status in (WARN, FAIL))
+
+
+# --- probing this machine (frameworks faked, so every OS takes every branch) ------
+
+
+def _fake_torch(cuda, mps):
+    cuda_ns = SimpleNamespace(
+        is_available=lambda: cuda, device_count=lambda: 1, get_device_name=lambda i: "NVIDIA A100"
+    )
+    backends = SimpleNamespace(mps=SimpleNamespace(is_available=lambda: mps)) if mps else None
+    return SimpleNamespace(
+        __version__="2.5.0", cuda=cuda_ns, backends=backends or SimpleNamespace()
+    )
+
+
+@pytest.mark.parametrize(
+    ("cuda", "mps", "devices"),
+    [(True, False, ["cuda:0 (NVIDIA A100)", "cpu"]), (False, True, ["mps", "cpu"])],
+)
+def test_probe_torch(monkeypatch, cuda, mps, devices):
+    monkeypatch.setitem(sys.modules, "torch", _fake_torch(cuda, mps))
+    assert doctor._probe_torch() == FrameworkInfo("torch", "2.5.0", devices)
+
+
+@pytest.mark.parametrize("computes", [True, False])
+def test_probe_jax(monkeypatch, computes):
+    def add(a, b):
+        if not computes:
+            raise RuntimeError("unknown attribute code")
+        return SimpleNamespace(block_until_ready=lambda: None)
+
+    jnp = SimpleNamespace(ones=lambda n: None, add=add)
+    device = SimpleNamespace(platform="METAL", id=0)
+    jax = SimpleNamespace(__version__="0.4.34", devices=lambda: [device], numpy=jnp)
+    monkeypatch.setitem(sys.modules, "jax", jax)
+    monkeypatch.setitem(sys.modules, "jax.numpy", jnp)
+    info = doctor._probe_jax()
+    assert info.devices == ["METAL:0"]
+    assert (info.error is None) == computes
+    if not computes:
+        assert "computing on METAL:0: unknown attribute code" in info.error
+
+
+def test_probe_tensorflow(monkeypatch):
+    gpu = SimpleNamespace(device_type="GPU", name="/physical_device:GPU:0")
+    config = SimpleNamespace(list_physical_devices=lambda: [gpu])
+    monkeypatch.setitem(
+        sys.modules, "tensorflow", SimpleNamespace(__version__="2.16", config=config)
+    )
+    assert doctor._probe_tensorflow() == FrameworkInfo("tensorflow", "2.16", ["gpu:0"])
+
+
+def test_probe_frameworks_reads_version_of_a_broken_framework(monkeypatch):
+    def broken():
+        raise ImportError("DLL load failed")
+
+    def working():
+        return FrameworkInfo("json", "1", ["cpu"])
+
+    # pytest is an installed distribution; "json" is a module without one.
+    monkeypatch.setattr(doctor, "_PROBES", {"pytest": broken, "json": working, "nope_x": working})
+    infos = doctor.probe_frameworks()
+    assert [i.name for i in infos] == ["pytest", "json"]
+    assert infos[0].version == pytest.__version__ and "DLL load failed" in infos[0].error
+
+
+def test_read_and_pmset(monkeypatch, tmp_path):
+    (tmp_path / "f").write_text(" performance\n")
+    assert doctor._read(tmp_path / "f") == "performance"
+    assert doctor._read(tmp_path / "missing") is None
+    assert isinstance(doctor._governors(), list)
+
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: None)
+    assert doctor._pmset("-g") is None
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/usr/bin/pmset")
+    monkeypatch.setattr(doctor.subprocess, "check_output", lambda *a, **k: " lowpowermode 0\n")
+    assert doctor._pmset("-g") == " lowpowermode 0\n"
+
+    def fails(*args, **kwargs):
+        raise OSError("no pmset")
+
+    monkeypatch.setattr(doctor.subprocess, "check_output", fails)
+    assert doctor._pmset("-g") is None
+
+
+def test_pmset_unavailable_on_macos_checks_battery_only():
+    checks = check_power("Darwin", pmset=None, battery="Now drawing from 'AC Power'")
+    assert [c.name for c in checks] == ["cpu-power"]
+
+
+@pytest.mark.parametrize(
+    ("system", "expected"),
+    [("Linux", "cpu-governor"), ("Darwin", "low-power-mode"), ("Windows", "cpu-power")],
+)
+def test_run_checks_per_system(monkeypatch, system, expected):
+    monkeypatch.setattr(doctor.platform, "system", lambda: system)
+    monkeypatch.setattr(doctor, "probe_frameworks", list)
+    monkeypatch.setattr(doctor, "_governors", lambda: ["performance"])
+    monkeypatch.setattr(doctor, "_pmset", lambda *args: " lowpowermode 0\n")
+    names = [c.name for c in doctor.run_checks()]
+    assert names[0] == "frameworks" and expected in names
+
+
+def test_release_parsing():
+    assert doctor._release("0.4.34.dev1") == (0, 4, 34)
+    assert doctor._release("2.5.0+cu121") == (2, 5, 0)
+    assert doctor._release(None) == () and doctor._release("dev") == ()
