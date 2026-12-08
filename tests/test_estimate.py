@@ -28,7 +28,7 @@ class EstimateTests(unittest.TestCase):
     def test_conv_and_custom_validation(self) -> None:
         conv = Operation("conv", "conv2d", ((2, 3, 8, 8), (16, 3, 3, 3)), (2, 16, 6, 6))
         self.assertEqual(estimate_operations([conv]).flops, 2 * 2 * 16 * 6 * 6 * 3 * 3 * 3)
-        with self.assertRaisesRegex(ValueError, "require attrs"):
+        with self.assertRaisesRegex(ValueError, r"requires attrs\[.flops.\]; e\.g\."):
             estimate_operations([Operation("unknown", "custom", ((1,),), (1,))])
 
     def test_matmul_operation(self) -> None:

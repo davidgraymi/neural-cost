@@ -15,9 +15,9 @@ class InterconnectSpec:
 
     def __post_init__(self) -> None:
         if self.bandwidth <= 0:
-            raise ValueError("bandwidth must be positive")
+            raise ValueError(f"bandwidth must be positive bytes/s, got {self.bandwidth}")
         if self.latency_seconds < 0:
-            raise ValueError("latency_seconds cannot be negative")
+            raise ValueError(f"latency_seconds must be non-negative, got {self.latency_seconds}")
 
     def transfer_time_seconds(self, bytes_to_send: int) -> float:
         """Hockney alpha-beta network model: T = alpha + beta * S."""
@@ -68,9 +68,9 @@ class CacheSpec:
 
     def __post_init__(self) -> None:
         if self.bandwidth <= 0:
-            raise ValueError("bandwidth must be positive")
+            raise ValueError(f"bandwidth must be positive bytes/s, got {self.bandwidth}")
         if self.capacity <= 0:
-            raise ValueError("capacity must be positive")
+            raise ValueError(f"capacity must be positive bytes, got {self.capacity}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +101,10 @@ class HardwareSpec:
 
     def __post_init__(self) -> None:
         if self.peak_flops <= 0 or self.memory_bandwidth <= 0:
-            raise ValueError("peak_flops and memory_bandwidth must be positive")
+            raise ValueError(
+                "peak_flops and memory_bandwidth must be positive (FLOP/s and bytes/s), got "
+                f"{self.peak_flops} and {self.memory_bandwidth}; detect_hardware() fills them in"
+            )
         if not isinstance(self.caches, tuple):
             object.__setattr__(self, "caches", tuple(self.caches))
 
@@ -142,7 +145,10 @@ class ClusterTopology:
 
     def __post_init__(self) -> None:
         if self.num_nodes <= 0 or self.devices_per_node <= 0:
-            raise ValueError("num_nodes and devices_per_node must be positive")
+            raise ValueError(
+                "num_nodes and devices_per_node must be positive, got "
+                f"{self.num_nodes} and {self.devices_per_node}"
+            )
 
     @property
     def total_devices(self) -> int:

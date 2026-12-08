@@ -843,7 +843,8 @@ def detect_hardware(
     if kind == "gpu":
         raise ValueError(
             "device is a GPU but no GPU could be identified (Apple Silicon or nvidia-smi); "
-            "pass an explicit HardwareSpec or measure the device with an adapter's calibrate()"
+            "pass an explicit HardwareSpec(peak_flops=..., memory_bandwidth=...) or measure "
+            "the device with detect_hardware(measured=adapter.calibrate())"
         )
 
     # --- CPU fallback ---

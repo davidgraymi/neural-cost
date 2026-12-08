@@ -63,7 +63,8 @@ class TestOperationsExpanded(unittest.TestCase):
             # missing attrs
         )
         with self.assertRaisesRegex(
-            ValueError, r"pooling requires attrs\['kernel_size'\] as a tuple"
+            ValueError,
+            r"pooling operation 'pool_op' requires attrs\['kernel_size'\] as a tuple.*e\.g\.",
         ):
             estimate_operation(op)
 

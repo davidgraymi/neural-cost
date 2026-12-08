@@ -216,7 +216,10 @@ def estimate_quantized_linear(
         quantization: QuantizationSpec or preset name (e.g. 'w4a16_awq', 'w8a8_fp8').
     """
     if batch_size <= 0 or in_features <= 0 or out_features <= 0:
-        raise ValueError("batch_size, in_features, and out_features must be positive")
+        raise ValueError(
+            "batch_size, in_features, and out_features must be positive, got "
+            f"{batch_size}, {in_features}, {out_features}"
+        )
 
     spec = get_quantization_preset(quantization) if isinstance(quantization, str) else quantization
 

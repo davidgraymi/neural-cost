@@ -7,6 +7,7 @@ from typing import Any
 from ..operations import Operation, OperationKind
 from ..profiler import Measurement
 from ..xspace import warn_no_device_time as _warn_no_device_time
+from ._errors import annotate_trace_error
 from .base import FrameworkAdapter
 
 
@@ -252,7 +253,10 @@ class TensorFlowAdapter(FrameworkAdapter):
         def shape(tensor: Any) -> tuple[int, ...]:
             values = tuple(tensor.shape)
             if any(value is None for value in values):
-                raise ValueError("example inputs must provide concrete TensorFlow shapes")
+                raise ValueError(
+                    "example inputs must provide concrete TensorFlow shapes, got "
+                    f"{tuple(values)}; build them with fixed sizes, e.g. tf.zeros((1, 224, 224, 3))"
+                )
             return tuple(int(value) for value in values)
 
         # Keras 3 removed ``Model.submodules``.  ``layers`` is the public API;
@@ -543,6 +547,9 @@ class TensorFlowAdapter(FrameworkAdapter):
             layer.call = wrapped
         try:
             model(*example_inputs, training=False)
+        except Exception as error:
+            annotate_trace_error(error, "tensorflow", model, example_inputs)
+            raise
         finally:
             for layer, name, original in reversed(originals):
                 setattr(layer, name, original)
@@ -576,7 +583,10 @@ class TensorFlowAdapter(FrameworkAdapter):
         except ImportError as error:  # pragma: no cover - optional package
             raise ImportError("Install neural-cost[tensorflow] to use TensorFlowAdapter") from error
         if warmup < 0 or repeats < 1:
-            raise ValueError("warmup must be non-negative and repeats must be at least one")
+            raise ValueError(
+                f"warmup must be non-negative and repeats must be at least one, got "
+                f"warmup={warmup}, repeats={repeats}; the defaults are warmup=3, repeats=10"
+            )
 
         gpu = _input_gpu(tf, args, kwargs)
         sync = _device_sync(tf)

@@ -46,12 +46,18 @@ def run_pipeline(args: argparse.Namespace) -> int:
     if not isinstance(pipeline, Pipeline) and callable(pipeline):
         pipeline = pipeline()
     if not isinstance(pipeline, Pipeline):
-        raise TypeError(f"{args.target} is not a Pipeline or a function returning one")
+        raise TypeError(
+            f"{args.target} is not a Pipeline or a function returning one; point it at a "
+            "Pipeline(...) object or a function that builds one"
+        )
     adapter = get_adapter(args.framework) if args.framework else None
     hardware = None
     if args.roofline:
         if adapter is None:
-            raise ValueError("--roofline needs --framework to trace stage operations")
+            raise ValueError(
+                "--roofline needs --framework to trace stage operations; add --framework torch, "
+                "jax or tensorflow"
+            )
         hardware = (
             adapter.hardware(benchmark_memory=False)[0] if hasattr(adapter, "hardware") else None
         )

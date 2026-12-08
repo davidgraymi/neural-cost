@@ -46,7 +46,7 @@ print(gap.render())
 ```text
 Neural cost gap analysis
   coverage: 66.7% of 3 modules modeled (unmodeled: GELU x1)
-  WARNING: Low coverage: only 66.7% of the traced modules were modeled; the roofline bound and efficiency describe part of the workload, not all of it.
+  WARNING: Low coverage: only 66.7% of the traced modules were modeled; the roofline bound and efficiency describe part of the workload, not all of it. Unmodeled: GELU x1 (33%). Add the missing work as portable Operation entries, or open an issue to model them; supported kinds: https://davidmgray.com/neural-cost/docs/reference/operations/
   bound: 0.124 ms (compute 0.009 ms, memory 0.124 ms)
   observed: 0.353 ms
   roofline efficiency: 35.2% (memory-bound)

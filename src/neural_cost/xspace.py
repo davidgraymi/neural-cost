@@ -128,7 +128,9 @@ def warn_no_device_time(framework: str, reason: str) -> None:
 
     warnings.warn(
         f"{framework}: no device busy time ({reason}); "
-        "trace_device_time_seconds is unavailable for this measurement",
+        "trace_device_time_seconds is unavailable for this measurement. The usual cause is a "
+        "second profiler already holding CUPTI: benchmark each framework in its own process "
+        "(or stop the other profiler), and check that CUPTI matches the installed driver.",
         RuntimeWarning,
         stacklevel=3,
     )

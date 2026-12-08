@@ -139,7 +139,7 @@ class TestParallelism:
     @pytest.mark.parametrize(
         ("kwargs", "message"),
         [
-            ({"total_parameters": 0}, "model dimensions"),
+            ({"total_parameters": 0}, "total_parameters, batch_size"),
             ({"tp_degree": 0}, "parallelism degrees"),
             ({"devices_per_node": 0}, "devices_per_node"),
             ({"dp_mode": "zero9"}, "unsupported dp_mode"),

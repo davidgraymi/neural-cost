@@ -53,13 +53,21 @@ def estimate_moe(
         is_decode: If True, models token-by-token generation with probabilistic expert loading.
     """
     if batch_size <= 0 or seq_len <= 0 or embed_dim <= 0 or expert_hidden_dim <= 0:
-        raise ValueError("dimensions must be positive")
+        raise ValueError(
+            "batch_size, seq_len, embed_dim and expert_hidden_dim must be positive, got "
+            f"{batch_size}, {seq_len}, {embed_dim}, {expert_hidden_dim}"
+        )
     if num_experts <= 0 or top_k <= 0 or top_k > num_experts:
-        raise ValueError(f"invalid experts configuration: {num_experts=}, {top_k=}")
+        raise ValueError(
+            f"invalid experts configuration: {num_experts=}, {top_k=}; both must be positive "
+            "and top_k at most num_experts"
+        )
     if shared_experts < 0:
-        raise ValueError("shared_experts cannot be negative")
+        raise ValueError(f"shared_experts must be non-negative, got {shared_experts}")
     if dtype_bytes <= 0:
-        raise ValueError("dtype_bytes must be positive")
+        raise ValueError(
+            f"dtype_bytes must be positive (4 for float32, 2 for bfloat16), got {dtype_bytes}"
+        )
 
     n_tokens = batch_size * seq_len
     norm_type = expert_type.lower()
