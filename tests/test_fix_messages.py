@@ -469,6 +469,14 @@ def test_error_names_its_fix(factory: Any, error: type[BaseException], fix: str)
         factory()
 
 
+def test_roofline_without_hardware_names_fix() -> None:
+    from neural_cost.export import roofline_figure
+
+    gap = replace(analyze_gap(estimate_operations([MM]), _steady(), CPU), hardware=None)
+    with pytest.raises(ValueError, match=r"rerun analyze_gap with a HardwareSpec"):
+        roofline_figure(gap)
+
+
 def test_report_load_errors_name_fixes(tmp_path) -> None:
     junk = tmp_path / "junk.json"
     junk.write_text("[]")
