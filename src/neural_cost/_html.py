@@ -172,6 +172,16 @@ def gap_analysis_html(gap: GapAnalysis, top: int = 10) -> str:
             f"<table><thead>{head}</thead><tbody>{''.join(lines)}</tbody></table></div>"
         )
     body.extend(_next(others))
+    suggestions = gap.suggestions
+    if suggestions:
+        items = "".join(
+            f"<li><b>{escape(s.rule)}</b> (saves ~{s.saving:.0%}): {escape(s.message)}</li>"
+            for s in suggestions
+        )
+        body.append(
+            "<div><b>Suggestions</b> (hypotheses, ranked by estimated time saved)"
+            f'<ol class="nc-next">{items}</ol></div>'
+        )
     svg = roofline_svg(gap)
     if svg is not None:
         body.append(f"<div>{svg}</div>")

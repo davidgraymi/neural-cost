@@ -33,6 +33,10 @@ The core workflow: operations in, a cost estimate and a gap analysis out. `profi
 
 ::: neural_cost.LayerGapAnalysis
 
+::: neural_cost.suggest
+
+::: neural_cost.Suggestion
+
 ::: neural_cost.device_mismatch
 
 ::: neural_cost.Coverage

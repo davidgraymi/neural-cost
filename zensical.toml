@@ -72,6 +72,7 @@ nav = [
   { "Explanation" = [
     "explanation/concepts.md",
     "explanation/measurement.md",
+    "explanation/suggestions.md",
     "explanation/hardware-numbers.md",
     "explanation/validation.md",
     "explanation/benchmark-results.md",

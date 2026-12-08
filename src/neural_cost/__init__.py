@@ -136,6 +136,7 @@ from .quantization import (
     get_quantization_preset,
 )
 from .reports import SavedReport, load_report, read_report, save_report
+from .suggestions import Suggestion, suggest
 from .validation import (
     CostModel,
     ValidationCase,
@@ -205,6 +206,7 @@ __all__ = [
     "SpeculativeDecodingAnalysis",
     "Stage",
     "StageResult",
+    "Suggestion",
     "ValidationCase",
     "ValidationReport",
     "Workload",
@@ -276,6 +278,7 @@ __all__ = [
     "save_chrome_trace",
     "save_report",
     "save_roofline_svg",
+    "suggest",
     "validate_lower_bound",
     "validate_predictor",
     "write_artifacts",

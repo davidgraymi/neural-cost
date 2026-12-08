@@ -25,6 +25,7 @@ from .memory import MemoryEstimate
 from .model import ModelProfile
 from .operations import Operation
 from .profiler import Measurement
+from .suggestions import Suggestion, suggest
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +55,8 @@ class GapAnalysis:
     scored against and how noisy its timing was. ``input_shapes`` are the
     shapes of the profiled inputs, when ``neural_cost.profile`` made the
     report. ``save`` writes it all as versioned JSON for
-    ``neural-cost diff``.
+    ``neural-cost diff``. ``suggestions`` turns the findings into ranked,
+    quantified changes to try.
     """
 
     lower_bound_seconds: float
@@ -87,7 +89,22 @@ class GapAnalysis:
         """
         from ._serialize import to_jsonable
 
-        return to_jsonable(self)
+        data: dict[str, Any] = to_jsonable(self)
+        data["suggestions"] = [
+            {**to_jsonable(s), "saving": s.saving, "saved_seconds": s.saved_seconds}
+            for s in self.suggestions
+        ]
+        return data
+
+    @property
+    def suggestions(self) -> tuple[Suggestion, ...]:
+        """Specific changes to try, each with its estimated payoff, largest first.
+
+        Computed from the per-operation analysis, the hardware and the
+        measurement (see ``neural_cost.suggest``); empty without per-operation
+        data. Like findings, they are hypotheses to test.
+        """
+        return suggest(self)
 
     def save(self, path: str | Path) -> Path:
         """Write the analysis to ``path`` as versioned JSON (see ``neural_cost.reports``).
@@ -266,6 +283,13 @@ class GapAnalysis:
             for finding in self.findings
             if not finding.startswith("Low coverage")  # already shown as a WARNING
         )
+        suggestions = self.suggestions
+        if suggestions:
+            lines.append("  suggestions (hypotheses, ranked by estimated time saved):")
+            lines.extend(
+                f"    {rank}. [{s.rule}, -{s.saving:.0%}] {s.message}"
+                for rank, s in enumerate(suggestions, 1)
+            )
         return "\n".join(lines)
 
 
