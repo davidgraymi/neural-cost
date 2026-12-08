@@ -170,7 +170,7 @@ def test_numerical_edge_cases(monkeypatch):
     monkeypatch.undo()
     with pytest.raises(ValueError, match="at least one case"):
         fit_cost_model([])
-    with pytest.raises(ValueError, match="no cases"):
+    with pytest.raises(ValueError, match="needs at least one case; build ValidationCase"):
         validate_lower_bound([])
 
 

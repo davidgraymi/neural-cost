@@ -83,7 +83,10 @@ class ValidationCase:
         kernels the adapter did not capture.
         """
         if measured_seconds <= 0:
-            raise ValueError("measured_seconds must be positive")
+            raise ValueError(
+                f"measured_seconds must be positive, got {measured_seconds}; pass the median "
+                "of a benchmark()"
+            )
         costs = [estimate_operation(op) for op in operations]
         total = sum(costs, CostEstimate(0, 0, 0, 0))
         # Repeated (warm) inference keeps a small working set on chip, so DRAM
@@ -330,7 +333,10 @@ def fit_cost_model(cases: Sequence[ValidationCase], *, relative: bool = True) ->
     magnitude.
     """
     if not cases:
-        raise ValueError("fit_cost_model requires at least one case")
+        raise ValueError(
+            "fit_cost_model requires at least one case; build ValidationCase entries from "
+            "measured workloads"
+        )
     rows, target = [], []
     for case in cases:
         weight = 1.0 / case.measured_seconds if relative else 1.0
@@ -518,7 +524,10 @@ class ValidationReport:
 def validate_lower_bound(cases: Sequence[ValidationCase], *, tolerance: float = 0.0) -> dict:
     """Count bound violations (measured < bound × (1 − tolerance)) and tightness stats."""
     if not cases:
-        raise ValueError("no cases")
+        raise ValueError(
+            "validate_lower_bound needs at least one case; build ValidationCase entries "
+            "from measured workloads"
+        )
     tight = [c.lower_bound_seconds / c.measured_seconds for c in cases]
     violations = sum(c.measured_seconds < c.lower_bound_seconds * (1 - tolerance) for c in cases)
     return {
@@ -629,7 +638,10 @@ def replay_prediction(
     per-call overhead and dispatch for uncaptured kernels are added on top.
     """
     if len(isolated_seconds) != len(costs):
-        raise ValueError("isolated_seconds must align with operations")
+        raise ValueError(
+            f"isolated_seconds must align with operations: it has {len(isolated_seconds)} entries "
+            f"for {len(costs)} operations; time each operation in the same order"
+        )
     total = calibration.call_overhead_seconds
     captured = 0
     for cost, isolated in zip(costs, isolated_seconds, strict=True):

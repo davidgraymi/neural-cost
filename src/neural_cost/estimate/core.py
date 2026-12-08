@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from math import prod
 
+from .._links import OPERATIONS_REFERENCE_URL
 from ..operations import Operation, int_attr, number_attr, numel
 
 
@@ -59,22 +60,35 @@ def estimate_conv(operation: Operation) -> int:
     sizes, which the shapes already carry.
     """
     if len(operation.inputs) < 2:
-        raise ValueError("conv requires input and kernel shapes")
+        raise ValueError(
+            f"conv operation {operation.name!r} requires input and kernel shapes; pass "
+            "inputs=(data_shape, kernel_shape)"
+        )
     data_shape, kernel_shape = operation.inputs[:2]
     output_shape = operation.output
     rank = len(kernel_shape)
     if rank not in {3, 4, 5} or len(data_shape) != rank or len(output_shape) != rank:
         raise ValueError(
-            "conv expects (N, C, *spatial) input/output and (C_out, C_in/groups, *k) kernel "
-            "with 1 to 3 spatial dimensions"
+            f"conv operation {operation.name!r} expects (N, C, *spatial) input/output and "
+            "(C_out, C_in/groups, *k) kernel with 1 to 3 spatial dimensions, got input "
+            f"{data_shape}, kernel {kernel_shape}, output {output_shape}; transpose "
+            "channels-last shapes to channels-first"
         )
     groups = int_attr(operation, "groups", 1)
     if groups <= 0:
         raise ValueError("groups must be a positive integer")
     if data_shape[1] != kernel_shape[1] * groups or output_shape[1] != kernel_shape[0]:
-        raise ValueError("conv channel dimensions do not match")
+        raise ValueError(
+            f"conv operation {operation.name!r}: channel dimensions do not match (input "
+            f"{data_shape}, kernel {kernel_shape}, output {output_shape}, groups={groups}); "
+            "input channels must equal kernel_shape[1] * groups and output channels "
+            "kernel_shape[0]"
+        )
     if kernel_shape[0] % groups:
-        raise ValueError("conv output channels must be divisible by groups")
+        raise ValueError(
+            f"conv operation {operation.name!r}: output channels ({kernel_shape[0]}) must be "
+            f"divisible by groups ({groups})"
+        )
     taps = prod(kernel_shape[2:])
     if operation.attrs.get("transposed"):
         return 2 * numel(data_shape) * (kernel_shape[0] // groups) * taps
@@ -95,25 +109,38 @@ def estimate_conv2d(
     if isinstance(data, Operation):
         op = data
         if len(op.inputs) < 2:
-            raise ValueError("conv2d requires input and kernel shapes")
+            raise ValueError(
+                f"conv2d operation {op.name!r} requires input and kernel shapes; pass "
+                "inputs=(data_shape, kernel_shape)"
+            )
         data_shape, kernel_shape = op.inputs[:2]
         output_shape = op.output
         groups_val = int_attr(op, "groups", groups)
     else:
         if kernel is None or output is None:
-            raise ValueError("explicit shapes require data, kernel, and output")
+            raise ValueError(
+                "explicit shapes require data, kernel, and output; pass all three, or pass an "
+                "Operation instead"
+            )
         data_shape = data
         kernel_shape = kernel
         output_shape = output
         groups_val = groups
 
     if len(data_shape) != 4 or len(kernel_shape) != 4 or len(output_shape) != 4:
-        raise ValueError("conv2d expects NCHW input, OIHW kernel, and NCHW output")
+        raise ValueError(
+            "conv2d expects NCHW input, OIHW kernel, and NCHW output, got "
+            f"{data_shape}, {kernel_shape}, {output_shape}; use kind='conv' for 1D or 3D"
+        )
     if groups_val <= 0:
         raise ValueError("groups must be a positive integer")
 
     if data_shape[1] != kernel_shape[1] * groups_val or output_shape[1] != kernel_shape[0]:
-        raise ValueError("conv2d channel dimensions do not match")
+        raise ValueError(
+            f"conv2d channel dimensions do not match (input {data_shape}, kernel "
+            f"{kernel_shape}, output {output_shape}, groups={groups_val}); input channels must "
+            "equal kernel_shape[1] * groups and output channels kernel_shape[0]"
+        )
 
     assert data_shape[1] == kernel_shape[1] * groups_val
 
@@ -160,7 +187,7 @@ def attention_visible_pairs(
     if window is not None and window <= 0:
         raise ValueError("window must be a positive integer")
     if window is not None and not causal:
-        raise ValueError("window requires causal=True")
+        raise ValueError("window requires causal=True; sliding-window attention is causal")
     if not causal:
         return q_len * kv_len
     offset = kv_len - q_len if q_offset is None else q_offset
@@ -257,12 +284,21 @@ def estimate_operation(operation: Operation) -> CostEstimate:
         flops = int_attr(operation, "flops")
     elif kind in {"matmul", "linear"}:
         if len(operation.inputs) < 2:
-            raise ValueError(f"{kind} requires input and weight shapes")
+            raise ValueError(
+                f"{kind} operation {operation.name!r} requires input and weight shapes; pass "
+                "inputs=((..., M, K), (K, N))"
+            )
         left, right = operation.inputs[:2]
         if len(left) < 2 or len(right) != 2:
-            raise ValueError(f"{kind} expects [..., M, K] and [K, N] shapes")
+            raise ValueError(
+                f"{kind} operation {operation.name!r} expects [..., M, K] and [K, N] shapes, "
+                f"got {left} and {right}; for a batched weight set attrs['flops'] explicitly"
+            )
         if left[-1] != right[0]:
-            raise ValueError("matrix inner dimensions do not match")
+            raise ValueError(
+                f"{kind} operation {operation.name!r}: inner dimensions do not match ({left} @ "
+                f"{right}); the last input dimension must equal the weight's first"
+            )
         flops = 2 * prod(left[:-1]) * right[0] * right[1]
     elif kind == "conv2d":
         flops = estimate_conv2d(operation)
@@ -272,7 +308,10 @@ def estimate_operation(operation: Operation) -> CostEstimate:
         flops = int(number_attr(operation, "flops_per_element", 1) * numel(operation.output))
     elif kind == "custom":
         if "flops" not in operation.attrs:
-            raise ValueError("custom operations require attrs['flops']")
+            raise ValueError(
+                f"custom operation {operation.name!r} requires attrs['flops']; e.g. "
+                "Operation(..., kind='custom', attrs={'flops': 1_000_000})"
+            )
         flops = int_attr(operation, "flops")
     elif kind == "softmax" or kind in {"layernorm", "batchnorm"}:
         flops = 5 * numel(operation.output)
@@ -292,7 +331,10 @@ def estimate_operation(operation: Operation) -> CostEstimate:
     elif kind == "pooling":
         kernel_size = operation.attrs.get("kernel_size")
         if not isinstance(kernel_size, tuple) or not 1 <= len(kernel_size) <= 3:
-            raise ValueError("pooling requires attrs['kernel_size'] as a tuple of 1 to 3 sizes")
+            raise ValueError(
+                f"pooling operation {operation.name!r} requires attrs['kernel_size'] as a tuple "
+                "of 1 to 3 sizes, e.g. {'kernel_size': (2, 2)}"
+            )
         flops = numel(operation.output) * prod(kernel_size)
     elif kind == "moe":
         # Mixture-of-Experts layer
@@ -308,7 +350,10 @@ def estimate_operation(operation: Operation) -> CostEstimate:
         is_decode = bool(operation.attrs.get("is_decode", False))
 
         if num_experts <= 0 or top_k <= 0 or top_k > num_experts:
-            raise ValueError(f"invalid experts configuration: {num_experts=}, {top_k=}")
+            raise ValueError(
+                f"invalid experts configuration: {num_experts=}, {top_k=}; both must be positive "
+                "and top_k at most num_experts"
+            )
 
         # Router: Linear projection from embed_dim to num_experts
         router_flops = 2 * n_tokens * embed_dim * num_experts
@@ -441,12 +486,17 @@ def estimate_operation(operation: Operation) -> CostEstimate:
             read_bytes = token_bytes + param_bytes
             write_bytes = numel(operation.output) * operation.dtype_bytes
     else:  # Defensive in case a caller bypasses static typing.
-        raise ValueError(f"unsupported operation kind: {kind}")
+        raise ValueError(
+            f"unsupported operation kind: {kind}; use kind='custom' with attrs['flops'] "
+            f"(supported kinds: {OPERATIONS_REFERENCE_URL})"
+        )
     # ``repeat`` models an operation executed N times, e.g. the body of a
     # ``lax.scan`` over a sequence.  Each iteration is a separate kernel.
     repeat = int_attr(operation, "repeat", 1)
     if repeat < 1:
-        raise ValueError("attrs['repeat'] must be a positive integer")
+        raise ValueError(
+            f"operation {operation.name!r}: attrs['repeat'] must be a positive integer, got {repeat}"
+        )
     return CostEstimate(flops * repeat, read_bytes * repeat, write_bytes * repeat, repeat)
 
 
@@ -473,13 +523,19 @@ def _indexed_traffic(operation: Operation) -> tuple[int, int, int]:
     inputs = operation.inputs
     if operation.kind == "gather":
         if not inputs:
-            raise ValueError("gather requires at least the operand shape")
+            raise ValueError(
+                f"gather operation {operation.name!r} requires at least the operand shape; pass "
+                "inputs=(operand_shape, indices_shape)"
+            )
         default_index = numel(inputs[1]) * 4 if len(inputs) > 1 else 0
         index_bytes = int_attr(operation, "index_bytes", default_index)
         moved = numel(operation.output) * dtype
         return 0, moved + index_bytes, moved
     if len(inputs) < 3:
-        raise ValueError("scatter requires (operand, indices, updates) shapes")
+        raise ValueError(
+            f"scatter operation {operation.name!r} requires (operand, indices, updates) shapes "
+            f"in inputs, got {len(inputs)}"
+        )
     index_bytes = int_attr(operation, "index_bytes", numel(inputs[1]) * 4)
     updated = numel(inputs[2]) * dtype
     combine = bool(operation.attrs.get("combine", False))

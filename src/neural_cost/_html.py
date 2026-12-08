@@ -236,7 +236,8 @@ def pipeline_report_html(report: PipelineReport) -> str:
         if unexplained < 0:
             warnings.append(
                 "Stages sum to more than the measured total; stages may overlap "
-                "(asynchronous dispatch, caching) or call counts may be too high."
+                "(asynchronous dispatch, caching) or call counts may be too high. Check "
+                "each Stage's calls= and synchronize inside stages that dispatch async work."
             )
     else:
         lines.append(

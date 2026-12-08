@@ -55,7 +55,10 @@ def estimate_memory(
     one parameter-sized gradient buffer as well.
     """
     if optimizer_state_multiplier < 0:
-        raise ValueError("optimizer_state_multiplier must be non-negative")
+        raise ValueError(
+            f"optimizer_state_multiplier must be non-negative, got {optimizer_state_multiplier}; "
+            "use 2 for Adam, 1 for SGD with momentum, 0 for inference"
+        )
 
     parameter_bytes = 0
     activations: list[int] = []
@@ -75,10 +78,16 @@ def estimate_memory(
         if declared is None:
             continue
         if not isinstance(declared, (int, float)) or declared < 0:
-            raise ValueError("attrs['parameter_bytes'] must be a non-negative number")
+            raise ValueError(
+                f"operation {operation.name!r}: attrs['parameter_bytes'] must be a "
+                f"non-negative number of bytes, got {declared!r}"
+            )
         if parameter_id is not None:
             if not isinstance(parameter_id, int):
-                raise ValueError("attrs['parameter_id'] must be an integer")
+                raise ValueError(
+                    f"operation {operation.name!r}: attrs['parameter_id'] must be an integer "
+                    f"such as id(weight), got {parameter_id!r}"
+                )
             if parameter_id in seen_parameters:
                 continue
             seen_parameters.add(parameter_id)

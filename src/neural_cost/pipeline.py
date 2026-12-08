@@ -49,9 +49,14 @@ class Stage:
 
     def __post_init__(self) -> None:
         if not callable(self.function):
-            raise TypeError("Stage.function must be callable")
+            raise TypeError(
+                f"Stage.function must be callable, got {type(self.function).__name__}; "
+                "pass the function itself, e.g. Stage(model, (x,))"
+            )
         if self.calls < 0:
-            raise ValueError("Stage.calls must be non-negative")
+            raise ValueError(
+                f"Stage.calls must be non-negative (calls per end-to-end run), got {self.calls}"
+            )
         object.__setattr__(self, "args", tuple(self.args))
 
 
@@ -69,7 +74,10 @@ def _as_stage(value: StageLike) -> Stage:
         args = rest[0] if rest else ()
         calls = rest[1] if len(rest) > 1 else 1.0
         return Stage(function, args if isinstance(args, tuple) else (args,), calls)
-    raise TypeError(f"cannot interpret {value!r} as a pipeline stage")
+    raise TypeError(
+        f"cannot interpret {value!r} as a pipeline stage; pass a Stage, a callable, "
+        "(fn, args) or (fn, args, calls)"
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,7 +176,10 @@ class PipelineReport:
 
         report = load_report(path)
         if not isinstance(report, cls):
-            raise TypeError(f"{path} holds a {type(report).__name__}, not a PipelineReport")
+            raise TypeError(
+                f"{path} holds a {type(report).__name__}, not a PipelineReport; "
+                "load it with neural_cost.load_report(path)"
+            )
         return report
 
     def save_chrome_trace(self, path: str | Path) -> Path:
@@ -267,7 +278,8 @@ class PipelineReport:
             if unexplained < 0:
                 lines.append(
                     "  note: stages sum to more than the measured total; stages may overlap "
-                    "(asynchronous dispatch, caching) or call counts may be too high."
+                    "(asynchronous dispatch, caching) or call counts may be too high. Check "
+                    "each Stage's calls= and synchronize inside stages that dispatch async work."
                 )
         else:
             lines.append(
@@ -286,7 +298,9 @@ class Pipeline:
 
     def __init__(self, stages: Mapping[str, StageLike], total: StageLike | None = None) -> None:
         if not stages:
-            raise ValueError("a pipeline needs at least one stage")
+            raise ValueError(
+                'a pipeline needs at least one stage, e.g. Pipeline({"encode": (encode, (x,))})'
+            )
         self.stages = {name: _as_stage(stage) for name, stage in stages.items()}
         self.total = _as_stage(total) if total is not None else None
 
