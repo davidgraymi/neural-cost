@@ -42,6 +42,11 @@ tracker, install its extra:
 | **Weights & Biases** | `pip install "neural-cost[wandb]"` |
 | **MLflow** | `pip install "neural-cost[mlflow]"` |
 
+## Add the pytest plugin
+
+To check [performance budgets in your tests](pytest-budgets.md), install the
+`pytest` extra: `pip install "neural-cost[pytest]"`.
+
 ## Run JAX on an Apple GPU
 
 JAX needs a plugin to use an Apple GPU. Follow

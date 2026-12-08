@@ -73,11 +73,16 @@ tensorflow = ["tensorflow>=2.12"]
 tensorboard = ["tensorboard>=2.12", "tensorboardX>=2.6", "matplotlib>=3.7"]
 wandb = ["wandb>=0.16"]
 mlflow = ["mlflow>=2.9"]
+# The pytest plugin (neural_cost.pytest_plugin): @pytest.mark.perf_budget and nc_profile.
+pytest = ["pytest>=7.4"]
 dev = ["pytest>=7.4", "pytest-cov>=6", "ruff>=0.17", "mypy>=2.4"]
 
 [project.scripts]
 neural-cost = "neural_cost.cli:main"
 neural-cost-compare = "neural_cost.cli:compare_main"
+
+[project.entry-points.pytest11]
+neural-cost = "neural_cost.pytest_plugin"
 
 [project.urls]
 Homepage = "https://github.com/davidgraymi/neural-cost"
@@ -96,7 +101,11 @@ packages = ["src/neural_cost"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+# The suite doesn't load its own pytest plugin: tests/test_pytest_plugin.py runs it
+# in pytester sessions, which import it after coverage starts, so it is measured.
+addopts = "-q -p no:neural-cost"
+# Registered here too because the plugin that registers it is off; docs examples use it.
+markers = ["perf_budget: a neural-cost performance budget (see neural_cost.pytest_plugin)"]
 
 [tool.coverage.run]
 source = ["neural_cost"]

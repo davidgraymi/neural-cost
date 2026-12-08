@@ -184,6 +184,20 @@ FLOPs and bytes, regime and efficiency changes, and coverage on both sides. A
 runs are not comparable. In Python: `nc.diff_reports(nc.load_report(a),
 nc.load_report(b))`.
 
+## Performance budgets in pytest
+
+With `neural-cost[pytest]` installed, pytest loads a plugin. Mark a test
+`@pytest.mark.perf_budget(max_ms=5, min_efficiency=0.3, min_coverage=0.9)` and
+call the `nc_profile` fixture: `nc_profile(model, x)` runs `nc.profile`, returns
+the report, and fails the test with the report printed when a budget is missed.
+Other marker options: `tolerance=0.1` (noise allowance on `max_ms` and
+`min_efficiency`), `repeats=`, `warmup=`, `device="cuda"` (skip when absent;
+also `"gpu"`, `"mps"`, `"tpu"`, `"cpu"`) and `max_regression=`. Run
+`pytest --perf-save DIR` to save each test's report, then
+`pytest --perf-baseline DIR` to fail tests that got slower than
+`--perf-max-regression` (default 10%) beyond the timing noise. Set
+`min_coverage` whenever you set `min_efficiency`.
+
 ## Export to Perfetto, TensorBoard, W&B or MLflow
 
 `report.save_chrome_trace("trace.json")` writes Chrome trace JSON for
