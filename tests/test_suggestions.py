@@ -189,3 +189,12 @@ class TestReport:
     def test_needs_hardware(self):
         gap = dataclasses.replace(analyze(mlp(1), 1e-4), hardware=None)
         assert gap.suggestions == ()
+
+
+def test_byte_and_time_units():
+    from neural_cost.suggestions import _mb, _ms, _names
+
+    assert [_mb(512), _mb(2e3), _mb(3e6), _mb(4e9)] == ["512 B", "2.00 KB", "3.00 MB", "4.00 GB"]
+    assert [_ms(2e-3), _ms(3e-6), _ms(4e-9)] == ["2.000 ms", "3.00 µs", "4.0 ns"]
+    assert _names(["a", "b"]) == "`a`, `b`"
+    assert _names(["a", "b", "c", "d", "e"]) == "`a`, `b`, `c`, 2 more"

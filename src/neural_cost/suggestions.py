@@ -263,9 +263,7 @@ def suggest(
     hardware = gap.hardware
     if hardware is None or not gap.operations or not gap.layer_analyses:
         return ()
-    peak, bandwidth = hardware.peak_flops, hardware.memory_bandwidth
-    if peak <= 0 or bandwidth <= 0:
-        return ()
+    peak, bandwidth = hardware.peak_flops, hardware.memory_bandwidth  # positive by HardwareSpec
     candidates = [
         *_fusion(gap, bandwidth),
         *_dispatch(gap, launch_seconds),
