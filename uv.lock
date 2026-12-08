@@ -2940,6 +2940,9 @@ jax-mps = [
 mlflow = [
     { name = "mlflow" },
 ]
+pytest = [
+    { name = "pytest" },
+]
 tensorboard = [
     { name = "matplotlib" },
     { name = "tensorboard" },
@@ -2974,6 +2977,7 @@ requires-dist = [
     { name = "mlflow", marker = "extra == 'mlflow'", specifier = ">=2.9" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=2.4" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.4" },
+    { name = "pytest", marker = "extra == 'pytest'", specifier = ">=7.4" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=6" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17" },
     { name = "tensorboard", marker = "extra == 'tensorboard'", specifier = ">=2.12" },
@@ -2982,7 +2986,7 @@ requires-dist = [
     { name = "torch", marker = "extra == 'torch'", specifier = ">=2.0" },
     { name = "wandb", marker = "extra == 'wandb'", specifier = ">=0.16" },
 ]
-provides-extras = ["torch", "jax", "jax-metal", "jax-mps", "tensorflow", "tensorboard", "wandb", "mlflow", "dev"]
+provides-extras = ["torch", "jax", "jax-metal", "jax-mps", "tensorflow", "tensorboard", "wandb", "mlflow", "pytest", "dev"]
 
 [package.metadata.requires-dev]
 dev = [
