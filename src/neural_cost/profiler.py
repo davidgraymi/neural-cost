@@ -45,11 +45,16 @@ class Measurement:
 
     def __post_init__(self) -> None:
         if self.median_seconds <= 0:
-            raise ValueError("median_seconds must be positive")
+            raise ValueError(
+                f"median_seconds must be positive, got {self.median_seconds}; time the "
+                "function with benchmark() or an adapter's benchmark()"
+            )
         if self.calls_per_sample < 1:
-            raise ValueError("calls_per_sample must be at least one")
+            raise ValueError(f"calls_per_sample must be at least one, got {self.calls_per_sample}")
         if self.sync_overhead_seconds is not None and self.sync_overhead_seconds < 0:
-            raise ValueError("sync_overhead_seconds must be non-negative")
+            raise ValueError(
+                f"sync_overhead_seconds must be non-negative or None, got {self.sync_overhead_seconds}"
+            )
         for name, value in (
             ("peak_memory_bytes", self.peak_memory_bytes),
             ("allocated_memory_bytes", self.allocated_memory_bytes),
@@ -58,7 +63,7 @@ class Measurement:
             ("trace_device_time_seconds", self.trace_device_time_seconds),
         ):
             if value is not None and value < 0:
-                raise ValueError(f"{name} must be non-negative")
+                raise ValueError(f"{name} must be non-negative or None, got {value}")
 
     @property
     def min_seconds(self) -> float:
@@ -91,9 +96,9 @@ class Measurement:
         return (
             f"Short samples: waiting for the device after each call adds about "
             f"{overhead * 1e6:.1f} µs, {ratio:.0%} of the "
-            f"{self.median_seconds * 1e6:.1f} µs median. That is real single-call latency, "
-            f"but not kernel cost: pass min_sample_seconds (e.g. 1e-3) to benchmark() "
-            f"to time back-to-back calls per sample."
+            f"{self.median_seconds * 1e6:.1f} µs median (above {threshold:.0%}), so the median "
+            f"is mostly device-sync latency, not kernel cost. Rerun with "
+            f"min_sample_seconds=1e-3 to time back-to-back calls per sample."
         )
 
     def noise_warning(self, threshold: float = 0.10) -> str | None:
@@ -101,11 +106,13 @@ class Measurement:
         spread = self.relative_spread
         if spread is None or spread <= threshold:
             return None
+        samples = len(self.samples_seconds)
         return (
-            f"Noisy timing: the middle half of {len(self.samples_seconds)} samples spans "
-            f"{spread:.0%} of the median (fastest {self.min_seconds * 1e3:.3f} ms, "
-            f"median {self.median_seconds * 1e3:.3f} ms). Increase warmup and repeats, "
-            f"close other work on the device, or fix GPU clocks before comparing."
+            f"Noisy timing: the middle half of {samples} samples spans "
+            f"{spread:.0%} of the median (above {threshold:.0%}; fastest "
+            f"{self.min_seconds * 1e3:.3f} ms, median {self.median_seconds * 1e3:.3f} ms). "
+            f"Rerun with warmup=10, repeats={max(50, 2 * samples)}, and close other work on "
+            f"the device or fix GPU clocks before comparing."
         )
 
 
@@ -183,9 +190,15 @@ def timed_samples(
     the calls, before the wait) and ``done()`` (after the wait).
     """
     if warmup < 0 or repeats < 1:
-        raise ValueError("warmup must be non-negative and repeats must be at least one")
+        raise ValueError(
+            f"warmup must be non-negative and repeats must be at least one, got "
+            f"warmup={warmup}, repeats={repeats}; the defaults are warmup=3, repeats=10"
+        )
     if min_sample_seconds is not None and min_sample_seconds < 0:
-        raise ValueError("min_sample_seconds must be non-negative")
+        raise ValueError(
+            f"min_sample_seconds must be non-negative or None, got {min_sample_seconds}; "
+            "1e-3 times back-to-back calls in 1 ms samples"
+        )
     for _ in range(warmup):
         wait(call())
     # Model: a lone call costs c + w, a batch of n back-to-back calls n·c + w,

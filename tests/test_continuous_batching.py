@@ -60,7 +60,9 @@ class TestContinuousBatchingEstimation:
                 decode_context_lens=(),
                 prefill_chunk_lens=(),
             )
-        with pytest.raises(ValueError, match="model parameters must be positive"):
+        with pytest.raises(
+            ValueError, match="embed_dim, num_heads, num_layers and dtype_bytes must be positive"
+        ):
             estimate_continuous_batch_iteration(
                 decode_context_lens=(128,),
                 embed_dim=0,

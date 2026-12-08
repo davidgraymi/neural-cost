@@ -411,7 +411,10 @@ def roofline_figure(gap: GapAnalysis) -> Any:
         ImportError: If matplotlib is not installed.
     """
     if gap.hardware is None:
-        raise ValueError("the analysis has no hardware spec to draw a roofline for")
+        raise ValueError(
+            "the analysis has no hardware spec to draw a roofline for; rerun analyze_gap with "
+            "a HardwareSpec, e.g. detect_hardware()[0]"
+        )
     try:
         from matplotlib.figure import Figure
     except ImportError as error:

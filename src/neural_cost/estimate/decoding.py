@@ -44,7 +44,10 @@ def _acceptance_profile(gamma: int, acceptance: AcceptanceRate) -> tuple[float, 
         return (float(acceptance),) * max(gamma, 0)
     profile = tuple(float(a) for a in acceptance)
     if len(profile) != gamma:
-        raise ValueError(f"acceptance profile has {len(profile)} positions but gamma is {gamma}")
+        raise ValueError(
+            f"acceptance profile has {len(profile)} positions but gamma is {gamma}; give one "
+            "acceptance rate per draft position, or a single float"
+        )
     if any(not (0.0 <= a <= 1.0) for a in profile):
         raise ValueError("acceptance probabilities must be between 0.0 and 1.0")
     return profile
@@ -98,10 +101,13 @@ def acceptance_profile_from_lengths(
         Positions never reached get 0.0.
     """
     if gamma <= 0:
-        raise ValueError("gamma (speculation depth) must be positive")
+        raise ValueError(f"gamma (speculation depth) must be at least 1, got {gamma}")
     lengths = list(accepted_lengths)
     if not lengths:
-        raise ValueError("accepted_lengths must not be empty")
+        raise ValueError(
+            "accepted_lengths must not be empty; pass the accepted draft tokens of each "
+            "verification step"
+        )
     if any(n < 0 or n > gamma for n in lengths):
         raise ValueError(f"accepted lengths must be between 0 and gamma ({gamma})")
     profile: list[float] = []
@@ -154,7 +160,7 @@ def estimate_speculative_decoding(
             earlier drafts being accepted (see ``acceptance_profile_from_lengths``).
     """
     if gamma <= 0:
-        raise ValueError("gamma (speculation depth) must be positive")
+        raise ValueError(f"gamma (speculation depth) must be at least 1, got {gamma}")
     profile = _acceptance_profile(gamma, acceptance_rate)
 
     e_tokens = _expected_speculative_tokens(gamma, acceptance_rate)
@@ -261,7 +267,7 @@ def estimate_paged_attention(
     if num_layers <= 0 or dtype_bytes <= 0:
         raise ValueError("num_layers and dtype_bytes must be positive")
     if shared_prefix_len < 0:
-        raise ValueError("shared_prefix_len cannot be negative")
+        raise ValueError(f"shared_prefix_len must be non-negative, got {shared_prefix_len}")
 
     if isinstance(context_lens, int):
         if context_lens <= 0:
@@ -270,7 +276,10 @@ def estimate_paged_attention(
     else:
         c_lens = list(context_lens)
         if len(c_lens) != batch_size:
-            raise ValueError(f"expected {batch_size} context lengths, got {len(c_lens)}")
+            raise ValueError(
+                f"expected {batch_size} context lengths, got {len(c_lens)}; give one per "
+                "sequence in the batch, or a single int"
+            )
         if any(cl <= 0 for cl in c_lens):
             raise ValueError("all context lengths must be positive")
 
@@ -388,9 +397,15 @@ def estimate_continuous_batch_iteration(
     n_decode = len(decode_context_lens)
     n_prefill = len(prefill_chunk_lens)
     if n_decode == 0 and n_prefill == 0:
-        raise ValueError("iteration must contain at least one decode or prefill request")
+        raise ValueError(
+            "iteration must contain at least one decode or prefill request; pass "
+            "decode_context_lens or prefill_chunk_lens"
+        )
     if embed_dim <= 0 or num_heads <= 0 or num_layers <= 0 or dtype_bytes <= 0:
-        raise ValueError("model parameters must be positive")
+        raise ValueError(
+            "embed_dim, num_heads, num_layers and dtype_bytes must be positive, got "
+            f"{embed_dim}, {num_heads}, {num_layers}, {dtype_bytes}"
+        )
 
     kv_heads = num_heads if num_kv_heads is None else int(num_kv_heads)
     h_dim = intermediate_dim if intermediate_dim is not None else int(2.7 * embed_dim)

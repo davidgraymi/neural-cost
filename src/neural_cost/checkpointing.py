@@ -72,7 +72,9 @@ def estimate_activation_checkpointing(
             "batch_size, seq_len, embed_dim, num_layers, and num_heads must be positive"
         )
     if dtype_bytes <= 0:
-        raise ValueError("dtype_bytes must be positive")
+        raise ValueError(
+            f"dtype_bytes must be positive (4 for float32, 2 for bfloat16), got {dtype_bytes}"
+        )
 
     norm = strategy.strip().lower()  # a CheckpointingStrategy is a str as well
     if norm in ("none", "no", "off"):

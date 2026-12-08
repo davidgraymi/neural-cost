@@ -11,6 +11,7 @@ from ..coverage import Coverage
 from ..operations import Operation, OperationKind, numel
 from ..profiler import Measurement
 from ..xspace import warn_no_device_time as _warn_no_device_time
+from ._errors import annotate_trace_error
 from .base import FrameworkAdapter
 
 # Primitives that only change layout or precision: a parameter stays a parameter.
@@ -712,9 +713,13 @@ class JaxAdapter(FrameworkAdapter):
         self.parameter_argnums = tuple(parameter_argnums) if parameter_argnums is not None else None
         self.trip_counts = dict(trip_counts or {})
         if any(count < 0 for count in self.trip_counts.values()):
-            raise ValueError("trip_counts must be non-negative")
+            raise ValueError(
+                f"trip_counts must be non-negative iteration counts, got {dict(self.trip_counts)}"
+            )
         if default_trip_count is not None and default_trip_count < 0:
-            raise ValueError("default_trip_count must be non-negative")
+            raise ValueError(
+                f"default_trip_count must be a non-negative iteration count, got {default_trip_count}"
+            )
         self.default_trip_count = default_trip_count
         self.warnings: list[str] = []
         self.while_trip_counts: list[tuple[int, str]] = []
@@ -726,7 +731,18 @@ class JaxAdapter(FrameworkAdapter):
             import jax
         except ImportError as error:  # pragma: no cover - optional package
             raise ImportError("Install neural-cost[jax] to use JaxAdapter") from error
-        closed = jax.make_jaxpr(model)(*example_inputs)
+        try:
+            closed = jax.make_jaxpr(model)(*example_inputs)
+        except Exception as error:
+            hint = None
+            if "Concretization" in type(error).__name__ or "Tracer" in type(error).__name__:
+                hint = (
+                    "Python control flow on a traced value cannot be traced: use "
+                    "jax.lax.cond / jax.lax.while_loop, or bind configuration arguments "
+                    "with functools.partial so only arrays are passed as inputs."
+                )
+            annotate_trace_error(error, "jax", model, example_inputs, hint=hint)
+            raise
         jaxpr = closed.jaxpr
         self.warnings = []
         self.while_trip_counts = []
@@ -1074,8 +1090,10 @@ class JaxAdapter(FrameworkAdapter):
         else:
             count, source = 1, "assumed"
             self.warnings.append(
-                f"while_loop #{ordinal} at equation {index}: trip count is data dependent; "
-                f"body counted once (pass trip_counts={{{ordinal}: n}} or default_trip_count)"
+                f"while_loop #{ordinal} at equation {index}: trip count is data dependent, so "
+                f"its body was counted once. Pass the real iteration count n as "
+                f"JaxAdapter(trip_counts={{{ordinal}: n}}), or default_trip_count=n for every "
+                f"such loop."
             )
         self.while_trip_counts.append((count, source))
         return count
@@ -1176,7 +1194,10 @@ class JaxAdapter(FrameworkAdapter):
             raise ImportError("Install neural-cost[jax] to use JaxAdapter") from error
 
         if warmup < 0 or repeats < 1:
-            raise ValueError("warmup must be non-negative and repeats must be at least one")
+            raise ValueError(
+                f"warmup must be non-negative and repeats must be at least one, got "
+                f"warmup={warmup}, repeats={repeats}; the defaults are warmup=3, repeats=10"
+            )
         output = None
         dev = _first_device(jax, (args, kwargs))
         # Taken before warmup: the warmup calls reach the same peak as the timed ones.
