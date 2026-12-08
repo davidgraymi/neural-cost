@@ -445,3 +445,15 @@ neural-cost skill [options]
 |---|---|---|
 | `--install` `SKILLS_DIR` | Write SKILLS_DIR/neural-cost/SKILL.md (e.g. ~/.claude/skills or .claude/skills). |  |
 | `--agents-md` | Print the skill body without frontmatter, for pasting into AGENTS.md. |  |
+
+## `neural-cost doctor`
+
+Check the installed frameworks and the devices each sees, JAX GPU plugins on Apple Silicon, jax/jaxlib and plugin version pins, devices missing from the spec tables, and CPU frequency scaling or power saving that makes timing noisy. Prints one line per check and a fix for each problem. Exits with status 1 if any check fails.
+
+```text
+neural-cost doctor [options]
+```
+
+| Option | Description | Default |
+|---|---|---|
+| `--json` | Output the checks as JSON. |  |

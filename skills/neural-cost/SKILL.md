@@ -23,7 +23,10 @@ size", or "CPU vs GPU".
 | Log reports to TensorBoard, W&B or MLflow | `pip install "neural-cost[tensorboard]"`, `"neural-cost[wandb]"` or `"neural-cost[mlflow]"` |
 
 The core package has no dependencies. Without a GPU plugin, JAX on a Mac
-silently runs on the CPU, so check `jax.devices()[0].platform`.
+silently runs on the CPU, so check `jax.devices()[0].platform`. Run
+`neural-cost doctor` to catch setup problems (wrong device, plugin or version
+mismatches, devices missing from the spec tables, CPU frequency scaling); it
+prints a fix for each and exits 1 if a check fails.
 
 ## Recipe: one call (start here)
 
@@ -157,6 +160,7 @@ TensorFlow: `TensorFlowAdapter()` follows the same pattern.
 
 | Command | Use |
 |---|---|
+| `neural-cost doctor` | Check the setup (devices, plugins, version pins, power saving); exit 1 on a failed check |
 | `neural-cost hardware [--device cpu] [--calibrate jax]` | Detected peaks; `--calibrate` measures achievable peaks on the device |
 | `neural-cost profile bench.py:build` | Trace, time and roofline-score your own `(fn, args)`, like `nc.profile` |
 | `neural-cost profile --arch transformer ...` | Static FLOPs, bytes and memory for standard architectures |

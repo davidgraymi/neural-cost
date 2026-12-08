@@ -52,3 +52,29 @@ To check [performance budgets in your tests](pytest-budgets.md), install the
 JAX needs a plugin to use an Apple GPU. Follow
 [Run JAX on Apple Silicon](jax-apple-silicon.md) to choose
 one and match its version pins.
+
+## Troubleshoot the setup
+
+Run `neural-cost doctor` to check the setup. It prints one line per check, with a fix
+for each problem, and exits with status 1 if any check fails:
+
+```bash
+neural-cost doctor
+```
+
+It checks:
+
+- which frameworks are installed and which devices each sees (CUDA, MPS, Metal, TPU),
+- JAX running on the CPU of an Apple Silicon Mac because no GPU plugin is installed or
+  `JAX_PLATFORMS` is not set, and `jax-mps` and `jax-metal` installed together,
+- version mismatches: jax against jaxlib, and the jax version each GPU plugin needs,
+- devices missing from the spec tables, whose peaks you should measure with
+  `neural-cost hardware --calibrate jax` or `adapter.hardware(measure="auto")`,
+- CPU frequency scaling (Linux governors other than `performance`), Low Power Mode and
+  battery power on macOS, which make timings noisy.
+
+Add `--json` for machine-readable output, for example in CI:
+
+```bash
+neural-cost doctor --json
+```
