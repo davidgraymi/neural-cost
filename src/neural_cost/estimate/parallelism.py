@@ -98,7 +98,10 @@ def estimate_parallelism(
         or embed_dim <= 0
         or num_layers <= 0
     ):
-        raise ValueError("model dimensions and parameter count must be positive")
+        raise ValueError(
+            "total_parameters, batch_size, seq_len, embed_dim and num_layers must be positive, "
+            f"got {total_parameters}, {batch_size}, {seq_len}, {embed_dim}, {num_layers}"
+        )
     if tp_degree <= 0 or pp_degree <= 0 or dp_degree <= 0 or num_microbatches <= 0:
         raise ValueError("parallelism degrees and microbatches must be positive")
     if pp_virtual_stages <= 0:
@@ -106,7 +109,9 @@ def estimate_parallelism(
     if devices_per_node <= 0:
         raise ValueError("devices_per_node must be positive")
     if dp_mode not in ("ddp", "zero1", "zero2", "zero3_fsdp"):
-        raise ValueError(f"unsupported dp_mode: '{dp_mode}'")
+        raise ValueError(
+            f"unsupported dp_mode: '{dp_mode}'; choose 'ddp', 'zero1', 'zero2' or 'zero3_fsdp'"
+        )
 
     total_devices = tp_degree * pp_degree * dp_degree
     layers_per_stage = max(1, num_layers // pp_degree)

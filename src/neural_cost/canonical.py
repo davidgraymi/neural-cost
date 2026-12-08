@@ -179,9 +179,12 @@ def cross_check(
         they agree with it. ``render()`` formats it.
     """
     if not workloads:
-        raise ValueError("cross_check requires at least one workload")
+        raise ValueError(
+            "cross_check requires at least one workload; pass {name: operations} for each "
+            "framework trace"
+        )
     if rtol < 0:
-        raise ValueError("rtol must be non-negative")
+        raise ValueError(f"rtol must be non-negative (e.g. 0.05 for 5%), got {rtol}")
     breakdowns = {name: flop_breakdown(ops) for name, ops in workloads.items()}
     ref_dense = median(b.dense_flops for b in breakdowns.values())
     ref_params = median(b.parameter_count for b in breakdowns.values())

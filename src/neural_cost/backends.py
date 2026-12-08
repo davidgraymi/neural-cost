@@ -154,7 +154,7 @@ def compare_backends(
     """
     platforms = [platform.strip() for platform in platforms if platform.strip()]
     if not platforms:
-        raise ValueError("at least one platform is required")
+        raise ValueError('at least one platform is required, e.g. platforms=("cpu", "gpu")')
     results = [
         _run_worker(target, platform, warmup, repeats, roofline, timeout, python)
         for platform in platforms
@@ -227,7 +227,10 @@ def _worker(target: str, warmup: int, repeats: int, roofline: bool) -> dict[str,
     factory = load_target(target)
     built = factory()
     if not isinstance(built, tuple) or len(built) not in (2, 3):
-        raise TypeError(f"{target} must return (function, args) or (function, args, kwargs)")
+        raise TypeError(
+            f"{target} must return (function, args) or (function, args, kwargs), got "
+            f"{type(built).__name__}; e.g. return model, (x,)"
+        )
     function, args = built[0], tuple(built[1])
     kwargs = dict(built[2]) if len(built) == 3 else {}
 

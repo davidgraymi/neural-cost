@@ -213,6 +213,11 @@ by `neural-cost diff`), `trace.json` and `roofline.svg` as an artifact. Both
 
 ## Caveats you must check
 
+Every warning, finding and error names its fix (for example `Rerun with
+warmup=10, repeats=50`); apply it rather than working around it. When an adapter
+fails to trace a model, the exception carries a note naming the inputs and, for
+PyTorch, the module that raised.
+
 1. **Coverage.** Only modeled operations count. Read the `coverage:` line,
    or `adapter.coverage.fraction` and `.unmodeled_primitives`. Below 90%,
    `render()` prints `WARNING: Low coverage`, and the bound and efficiency then

@@ -69,7 +69,9 @@ def estimate_ssm(
             "state_dim, expand_factor, conv_kernel_size, and num_layers must be positive"
         )
     if dtype_bytes <= 0:
-        raise ValueError("dtype_bytes must be positive")
+        raise ValueError(
+            f"dtype_bytes must be positive (4 for float32, 2 for bfloat16), got {dtype_bytes}"
+        )
 
     d_in = expand_factor * embed_dim
     n_tokens = batch_size if is_decode else batch_size * seq_len

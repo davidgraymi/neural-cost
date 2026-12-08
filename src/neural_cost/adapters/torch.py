@@ -9,6 +9,7 @@ from typing import Any
 from ..coverage import Coverage
 from ..operations import Operation
 from ..profiler import Measurement
+from ._errors import annotate_trace_error
 from ._torch_shapes import (
     _FREE_MODULES,
     _conv_shapes,
@@ -374,6 +375,24 @@ class TorchAdapter(FrameworkAdapter):
                 units[id(module)] = (module.__class__.__name__, tracked)
                 hooks.append(module.register_forward_hook(lambda mod, *_: called.add(id(mod))))
 
+        # Modules entered but not yet left: when the forward pass raises, the
+        # last one is where it failed.
+        active: list[str] = []
+
+        def enter(path: str):
+            def push(*_args: Any) -> None:
+                active.append(path)
+
+            return push
+
+        def leave(*_args: Any) -> None:
+            active.pop()  # every forward hook follows its own pre-hook
+
+        for name, module in model.named_modules():
+            label = f"module '{name}' ({type(module).__name__})" if name else type(module).__name__
+            hooks.append(module.register_forward_pre_hook(enter(label)))
+            hooks.append(module.register_forward_hook(leave))
+
         for name, module in model.named_modules():
             if isinstance(module, _TRACKED) or module.__class__.__name__ == "RMSNorm":
                 if isinstance(module, torch.nn.MultiheadAttention):
@@ -418,6 +437,11 @@ class TorchAdapter(FrameworkAdapter):
             model.eval()
             with torch.no_grad():
                 model(*example_inputs)
+        except Exception as error:
+            annotate_trace_error(
+                error, "torch", model, example_inputs, active[-1] if active else None
+            )
+            raise
         finally:
             if orig_sdpa is not None:
                 torch.nn.functional.scaled_dot_product_attention = orig_sdpa
@@ -673,7 +697,10 @@ class TorchAdapter(FrameworkAdapter):
         from ..profiler import timed_samples
 
         if warmup < 0 or repeats < 1:
-            raise ValueError("warmup must be non-negative and repeats must be at least one")
+            raise ValueError(
+                f"warmup must be non-negative and repeats must be at least one, got "
+                f"warmup={warmup}, repeats={repeats}; the defaults are warmup=3, repeats=10"
+            )
         device = _tensor_device(torch, args, kwargs)
         kind = device.type if device is not None else "cpu"
         sync = _synchronizer(torch, device)
@@ -732,7 +759,10 @@ class TorchAdapter(FrameworkAdapter):
         except ImportError as error:  # pragma: no cover
             raise ImportError("Install neural-cost[torch] to use TorchAdapter") from error
         if warmup < 0 or repeats < 1:
-            raise ValueError("warmup must be non-negative and repeats must be at least one")
+            raise ValueError(
+                f"warmup must be non-negative and repeats must be at least one, got "
+                f"warmup={warmup}, repeats={repeats}; the defaults are warmup=3, repeats=10"
+            )
         device = _tensor_device(torch, args, kwargs)
         kind = device.type if device is not None else "cpu"
         sync = _synchronizer(torch, device)

@@ -105,14 +105,17 @@ def fetch_hf_config(
             ) from exc
         if exc.code == 404:
             raise FileNotFoundError(
-                f"Model or config not found on Hugging Face Hub: '{cleaned}' (HTTP 404 at {url})."
+                f"Model or config not found on Hugging Face Hub: '{cleaned}' (HTTP 404 at {url}). "
+                "Check the repository id (owner/name) and revision, or pass a local config.json."
             ) from exc
         raise RuntimeError(
-            f"HTTP error {exc.code} fetching config from {url}: {exc.reason}"
+            f"HTTP error {exc.code} fetching config from {url}: {exc.reason}. "
+            "Retry later, or pass a local config.json."
         ) from exc
     except urllib.error.URLError as exc:
         raise ConnectionError(
-            f"Network error connecting to Hugging Face Hub for '{cleaned}': {exc.reason}"
+            f"Network error connecting to Hugging Face Hub for '{cleaned}': {exc.reason}. "
+            "Check your connection or proxy, or pass a local config.json."
         ) from exc
 
     # Cache successful fetch

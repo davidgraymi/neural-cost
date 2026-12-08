@@ -239,7 +239,7 @@ def test_analyze_kernel_launch_floor_invalid_inputs() -> None:
         analyze_kernel_launch_floor(0, 0.001)
     with pytest.raises(ValueError, match="model_arithmetic_floor_seconds must be positive"):
         analyze_kernel_launch_floor(100, -0.001)
-    with pytest.raises(ValueError, match="launch_overhead_seconds cannot be negative"):
+    with pytest.raises(ValueError, match="launch_overhead_seconds must be non-negative"):
         analyze_kernel_launch_floor(100, 0.001, launch_overhead_seconds=-1.0)
 
 

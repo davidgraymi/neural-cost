@@ -81,12 +81,22 @@ class HardwareCalibration:
 
     def __post_init__(self) -> None:
         if self.achievable_flops <= 0 or self.achievable_bandwidth <= 0:
-            raise ValueError("achievable_flops and achievable_bandwidth must be positive")
+            raise ValueError(
+                "achievable_flops and achievable_bandwidth must be positive, got "
+                f"{self.achievable_flops} and {self.achievable_bandwidth}; measure them with "
+                "adapter.calibrate()"
+            )
         if self.dispatch_seconds < 0 or self.call_overhead_seconds < 0:
-            raise ValueError("overheads must be non-negative")
+            raise ValueError(
+                "dispatch_seconds and call_overhead_seconds must be non-negative, got "
+                f"{self.dispatch_seconds} and {self.call_overhead_seconds}"
+            )
         for curve in (self.flops_curve, self.bandwidth_curve):
             if any(size <= 0 or rate <= 0 for size, rate in curve):
-                raise ValueError("curve points must be positive (size, rate) pairs")
+                raise ValueError(
+                    "curve points must be (size, rate) pairs with both positive, e.g. "
+                    "((1e6, 2e11), (1e9, 9e11))"
+                )
 
     def flops_rate(self, flops: float) -> float:
         """Achievable FLOP/s for a kernel performing ``flops`` operations."""
@@ -276,7 +286,8 @@ class GapAttribution:
         for component in self.components:
             if component.name == name:
                 return component
-        raise KeyError(name)
+        names = ", ".join(repr(component.name) for component in self.components)
+        raise KeyError(f"no component {name!r}; choose from {names}")
 
     @property
     def explained_fraction(self) -> float:
@@ -395,7 +406,10 @@ def attribute_gap(
     total = sum(costs, CostEstimate(0, 0, 0, 0))
     kernels = total.operations if kernel_count is None else int(kernel_count)
     if kernels < 0:
-        raise ValueError("kernel_count must be non-negative")
+        raise ValueError(
+            f"kernel_count must be non-negative, got {kernel_count}; count kernels with "
+            "adapter.count_kernels(model, inputs)"
+        )
 
     peak_f, peak_bw = hardware.peak_flops, hardware.memory_bandwidth
     fused_bytes = (
@@ -413,7 +427,8 @@ def attribute_gap(
         if calibration.achievable_flops > peak_f or calibration.achievable_bandwidth > peak_bw:
             warnings.append(
                 "calibrated throughput exceeds the HardwareSpec peak; clamped to peak "
-                "(the spec may be too conservative)."
+                "(the spec may be too conservative). Raise the spec to the measured rates: "
+                "detect_hardware(measured=calibration) does this."
             )
         if calibration.flops_curve or calibration.bandwidth_curve:
             execution, dispatch = calibration.predict(costs, kernels, extra_kernels)
@@ -437,9 +452,14 @@ def attribute_gap(
     level5 = level4
     if isolated_seconds is not None:
         if calibration is None:
-            raise ValueError("isolated_seconds requires a calibration")
+            raise ValueError(
+                "isolated_seconds requires a calibration; pass calibration=adapter.calibrate()"
+            )
         if len(isolated_seconds) != len(costs):
-            raise ValueError("isolated_seconds must align with operations")
+            raise ValueError(
+                f"isolated_seconds must align with operations: it has {len(isolated_seconds)} entries "
+                f"for {len(costs)} operations; time each operation in the same order"
+            )
         from .validation import replay_prediction
 
         level5 = max(

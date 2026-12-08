@@ -149,10 +149,10 @@ class TestMoEEstimation:
         with pytest.raises(ValueError, match="invalid experts configuration"):
             estimate_moe(1, 1, 512, 1024, num_experts=4, top_k=8)
 
-        with pytest.raises(ValueError, match="dimensions must be positive"):
+        with pytest.raises(ValueError, match="expert_hidden_dim must be positive"):
             estimate_moe(0, 1, 512, 1024)
 
-        with pytest.raises(ValueError, match="shared_experts cannot be negative"):
+        with pytest.raises(ValueError, match="shared_experts must be non-negative"):
             estimate_moe(1, 1, 512, 1024, shared_experts=-1)
 
 

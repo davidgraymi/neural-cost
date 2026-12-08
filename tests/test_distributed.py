@@ -28,7 +28,7 @@ def test_interconnect_spec_transfer_time() -> None:
 
     with pytest.raises(ValueError, match="bandwidth must be positive"):
         InterconnectSpec(name="Bad", bandwidth=-10)
-    with pytest.raises(ValueError, match="latency_seconds cannot be negative"):
+    with pytest.raises(ValueError, match="latency_seconds must be non-negative"):
         InterconnectSpec(name="Bad", bandwidth=1e9, latency_seconds=-0.5)
 
 

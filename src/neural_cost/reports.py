@@ -204,7 +204,10 @@ def read_report(path: str | Path) -> SavedReport:
     """
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("format") != FORMAT:
-        raise ValueError(f"{path} is not a saved neural-cost report")
+        raise ValueError(
+            f"{path} is not a saved neural-cost report; write one with report.save(path) "
+            "or neural-cost profile --save"
+        )
     version = int(data.get("schema_version", 0))
     if version > SCHEMA_VERSION:
         raise ValueError(
@@ -218,7 +221,9 @@ def read_report(path: str | Path) -> SavedReport:
     elif kind == "PipelineReport":
         report = pipeline_report_from_dict(data["report"])
     else:
-        raise ValueError(f"{path} holds an unknown kind of report: {kind!r}")
+        raise ValueError(
+            f"{path} holds an unknown kind of report: {kind!r}; upgrade neural-cost to read it"
+        )
     return SavedReport(
         report=report,
         kind=kind,

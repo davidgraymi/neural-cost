@@ -13,7 +13,7 @@ HW = HardwareSpec("test", peak_flops=1e12, memory_bandwidth=1e11)
 
 
 def test_operation_and_memory_validation():
-    with pytest.raises(ValueError, match="positive dimensions"):
+    with pytest.raises(ValueError, match="non-positive dimension; use concrete sizes"):
         Operation("x", "elementwise", ((4, 0),), (4, 0))
     bad_bytes = Operation("x", "elementwise", ((4,),), (4,), attrs={"parameter_bytes": -1})
     with pytest.raises(ValueError, match="parameter_bytes"):

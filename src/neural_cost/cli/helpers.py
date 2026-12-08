@@ -51,11 +51,11 @@ def parse_bytes(val: str | float) -> int:
 
     s = val.strip().lower()
     if not s:
-        raise ValueError("Empty byte size string")
+        raise ValueError("Empty byte size string; pass a size such as 80GB or 512MiB")
 
     match = re.match(r"^([0-9]+(?:\.[0-9]+)?)\s*([a-z]+)?$", s)
     if not match:
-        raise ValueError(f"Cannot parse byte size: {val!r}")
+        raise ValueError(f"Cannot parse byte size: {val!r}; pass a size such as 80GB or 512MiB")
 
     num_str, unit = match.groups()
     num = float(num_str)
@@ -63,7 +63,9 @@ def parse_bytes(val: str | float) -> int:
         return int(num)
 
     if unit not in _BYTE_UNITS:
-        raise ValueError(f"Unknown byte unit: {unit!r} in {val!r}")
+        raise ValueError(
+            f"Unknown byte unit: {unit!r} in {val!r}; use one of {', '.join(_BYTE_UNITS)}"
+        )
 
     return int(num * _BYTE_UNITS[unit])
 
@@ -142,10 +144,15 @@ def load_target(target: str) -> Any:
     if module_ref.endswith(".py") or Path(module_ref).exists():
         path = Path(module_ref).resolve()
         if not path.is_file():
-            raise FileNotFoundError(f"no such script: {module_ref}")
+            raise FileNotFoundError(
+                f"no such script: {module_ref} (resolved to {path}); check the path relative "
+                "to the current directory"
+            )
         spec = importlib.util.spec_from_file_location(f"_neural_cost_target_{path.stem}", path)
         if spec is None or spec.loader is None:
-            raise ImportError(f"cannot import {module_ref}")
+            raise ImportError(
+                f"cannot import {module_ref}; pass a .py file or an importable module"
+            )
         module = importlib.util.module_from_spec(spec)
         # Register before executing: dataclasses (and Flax modules) look up
         # sys.modules[cls.__module__] while the class body is being created.
@@ -160,4 +167,7 @@ def load_target(target: str) -> Any:
     try:
         return getattr(module, attribute)
     except AttributeError as error:
-        raise AttributeError(f"{module_ref} has no attribute {attribute!r}") from error
+        raise AttributeError(
+            f"{module_ref} has no attribute {attribute!r}; define it at module level, or "
+            f"pick one of: {', '.join(n for n in dir(module) if not n.startswith('_'))}"
+        ) from error
