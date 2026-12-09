@@ -113,12 +113,106 @@ _NVIDIA_CHIP_TABLE: dict[str, tuple[float, float, float, float, tuple[CacheSpec,
 }
 
 
+# Device memory of each NVIDIA table row, in GiB.  "A100" is the 80 GB part
+# whose bandwidth the row lists.
+_NVIDIA_MEMORY_GIB: dict[str, int] = {
+    "A100": 80,
+    "A100-SXM4-80GB": 80,
+    "A100-PCIe-80GB": 80,
+    "L40S": 48,
+    "L40": 48,
+    "H100": 80,
+    "H100-SXM": 80,
+    "H100-PCIe": 80,
+    "L4": 24,
+    "T4": 16,
+}
+
+
+def _nvidia_peak_tflops(entry: tuple[float, float, float, float, Any], precision: str) -> float:
+    """The table row's peak TFLOP/s at ``precision``."""
+    p_fp32, p_tf32, p_fp16, _, _ = entry
+    p = precision.lower().strip()
+    if p in ("fp16", "bf16"):
+        return p_fp16
+    if p == "tf32":
+        return p_tf32
+    if p in ("int8", "fp8", "int4"):
+        return p_fp16 * 2.0
+    return p_fp32
+
+
+def _preset_key(name: str) -> str:
+    """``"NVIDIA h100_sxm"`` -> ``"h100 sxm"``: lower case, one space between words."""
+    key = re.sub(r"[\s_-]+", " ", name.strip().lower())
+    for prefix in ("nvidia ", "apple "):
+        key = key.removeprefix(prefix)
+    return key
+
+
+def hardware_preset_names() -> tuple[str, ...]:
+    """The device names ``get_hardware_preset`` accepts.
+
+    Returns:
+        The NVIDIA and Apple Silicon devices in the published-spec tables.
+    """
+    return (*_NVIDIA_CHIP_TABLE, *_APPLE_CHIP_TABLE)
+
+
+def get_hardware_preset(name: str, precision: str = "fp32") -> HardwareSpec:
+    """A ``HardwareSpec`` for a named device from the published-spec tables.
+
+    No probing or benchmarking happens, so it describes hardware you don't
+    have, for example to compare GPUs before renting one.
+
+    Args:
+        name: A device such as ``"A100"``, ``"H100-PCIe"``, ``"L4"`` or
+            ``"M3 Max"``. Case, spaces, dashes and an ``NVIDIA``/``Apple``
+            prefix don't matter.
+        precision: ``"fp32"``, ``"tf32"``, ``"fp16"``, ``"bf16"``, ``"fp8"``,
+            ``"int8"`` or ``"int4"``. NVIDIA peaks come from the table's
+            tensor-core column for that precision; Apple GPU peaks scale the
+            FP32 figure (2x for 16-bit, 4x for 8-bit).
+
+    Returns:
+        The spec, with the device memory for NVIDIA parts (Apple's unified
+        memory depends on the configuration, so it is left unset).
+
+    Raises:
+        ValueError: For a device that isn't in the tables.
+    """
+    key = _preset_key(name)
+    for table_name, entry in _NVIDIA_CHIP_TABLE.items():
+        if _preset_key(table_name) == key:
+            return HardwareSpec(
+                table_name,
+                _nvidia_peak_tflops(entry, precision) * 1e12,
+                entry[3] * 1e9,
+                memory_capacity=_NVIDIA_MEMORY_GIB[table_name] * 1024**3,
+                caches=entry[4],
+                device_type="gpu",
+            )
+    for table_name, (tflops, bandwidth, caches) in _APPLE_CHIP_TABLE.items():
+        if _preset_key(table_name) == key:
+            return HardwareSpec(
+                table_name,
+                tflops * _precision_multiplier(precision) * 1e12,
+                bandwidth * 1e9,
+                caches=caches,
+                device_type="gpu",
+            )
+    raise ValueError(
+        f"unknown device {name!r}; choose from {', '.join(hardware_preset_names())} "
+        "or pass a HardwareSpec"
+    )
+
+
 def _precision_multiplier(precision: str) -> float:
     """Return compute acceleration multiplier for precision relative to FP32."""
     p = precision.lower().strip()
     if p in ("fp16", "bf16"):
         return 2.0
-    if p in ("int8", "fp8"):
+    if p in ("int8", "fp8", "int4"):
         return 4.0
     return 1.0
 
@@ -390,17 +484,8 @@ def _probe_nvidia(
         if detected_name:
             for chip_key, entry in _NVIDIA_CHIP_TABLE.items():
                 if chip_key.upper() in detected_name.upper():
-                    p_fp32, p_tf32, p_fp16, bw_gb, caches = entry
-                    p = precision.lower().strip()
-                    if p in ("fp16", "bf16"):
-                        tflops = p_fp16
-                    elif p == "tf32":
-                        tflops = p_tf32
-                    elif p in ("int8", "fp8"):
-                        tflops = p_fp16 * 2.0
-                    else:
-                        tflops = p_fp32
-                    return detected_name, tflops * 1e12, bw_gb * 1e9, caches
+                    tflops = _nvidia_peak_tflops(entry, precision)
+                    return detected_name, tflops * 1e12, entry[3] * 1e9, entry[4]
 
         # Compute clock (MHz) and memory bandwidth (GB/s) for device 0.
         clock_out = subprocess.check_output(

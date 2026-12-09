@@ -43,6 +43,7 @@ nav = [
     "how-to/distributed.md",
     "how-to/huggingface.md",
     "how-to/ci-budget.md",
+    "how-to/what-if.md",
     "how-to/pytest-budgets.md",
     "how-to/compare-runs.md",
     "how-to/export.md",

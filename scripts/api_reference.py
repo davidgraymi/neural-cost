@@ -91,8 +91,11 @@ PAGES: dict[str, tuple[str, str, str, list[str]]] = {
     ),
     "hardware": (
         "Hardware",
-        "Describe, detect and measure the hardware a workload runs on.",
-        "See also [Detect or measure hardware](../../how-to/hardware.md).",
+        "Describe, detect and measure the hardware a workload runs on, and project it onto other devices.",
+        (
+            "See also [Detect or measure hardware](../../how-to/hardware.md) and "
+            "[Compare hardware and batch sizes before you run](../../how-to/what-if.md)."
+        ),
         [
             "HardwareSpec",
             "CacheSpec",
@@ -100,6 +103,13 @@ PAGES: dict[str, tuple[str, str, str, list[str]]] = {
             "DetectionResult",
             "measure_device",
             "normalize_device_type",
+            "get_hardware_preset",
+            "hardware_preset_names",
+            "what_if",
+            "WhatIfReport",
+            "WhatIfRow",
+            "RidgeCrossing",
+            "scale_batch",
         ],
     ),
     "attribution-and-validation": (

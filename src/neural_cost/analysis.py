@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .coverage import DEFAULT_COVERAGE_THRESHOLD, Coverage
 from .estimate import (
@@ -25,6 +25,9 @@ from .memory import MemoryEstimate
 from .model import ModelProfile
 from .operations import Operation
 from .profiler import Measurement
+
+if TYPE_CHECKING:
+    from .whatif import WhatIfReport
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +193,32 @@ class GapAnalysis:
         from .export import log_to_mlflow
 
         log_to_mlflow(self, step, **kwargs)
+
+    def what_if(
+        self,
+        hardware: str | HardwareSpec | Sequence[str | HardwareSpec] | None = None,
+        batch_size: int | Sequence[int] | None = None,
+        **kwargs: Any,
+    ) -> WhatIfReport:
+        """Project this workload's roofline bound onto other devices and batch sizes.
+
+        Uses the published hardware tables and rescales the traced operations
+        (weights held fixed), so it needs no GPU. See ``neural_cost.what_if``.
+
+        Args:
+            hardware: Device names such as ``"A100"``, ``"H100"`` or ``"M3 Max"``,
+                or ``HardwareSpec`` objects. Default: this report's hardware.
+            batch_size: Batch sizes to project to. Default: the batch as profiled.
+            **kwargs: ``current_batch_size`` and ``precision``, as for
+                ``neural_cost.what_if``.
+
+        Returns:
+            The projected bound, regime and memory footprint per device and
+            batch size, and the batch where the workload turns compute-bound.
+        """
+        from .whatif import what_if
+
+        return what_if(self, hardware, batch_size, **kwargs)
 
     def _repr_html_(self) -> str:
         """Rich display in Jupyter and Colab: tables, warnings and the roofline chart."""

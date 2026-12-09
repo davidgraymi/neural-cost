@@ -33,7 +33,7 @@ def test_python_examples_run(block):
 
 
 def test_cli_commands_in_skill_exist():
-    commands = set(re.findall(r"`neural-cost (\w+)", SKILL.read_text()))
+    commands = set(re.findall(r"`neural-cost ([\w-]+)", SKILL.read_text()))
     assert commands >= {"hardware", "profile", "compare", "pipeline", "audit", "benchmark"}
     subparsers = next(
         action for action in build_parser()._actions if action.dest == "command"

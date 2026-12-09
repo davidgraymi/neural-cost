@@ -169,6 +169,7 @@ TensorFlow: `TensorFlowAdapter()` follows the same pattern.
 | `neural-cost pipeline pipe.py:build --framework jax --roofline` | Pipeline stage split |
 | `neural-cost audit --max-latency-ms ... --max-vram ...` | CI budget gate on the theoretical floor |
 | `neural-cost diff baseline.json candidate.json [--fail-if-slower 5%]` | Compare two saved runs; exit 1 on a measured regression |
+| `neural-cost what-if bench.py:build --hardware A100,H100,L4 --batch-size 1,8,32` | Projected roofline bound per device and batch size, without a GPU |
 
 Add `--json` for machine-readable output.
 
@@ -183,6 +184,23 @@ FLOPs and bytes, regime and efficiency changes, and coverage on both sides. A
 `WARNING` line means the device, hardware spec or input shapes differ, so the
 runs are not comparable. In Python: `nc.diff_reports(nc.load_report(a),
 nc.load_report(b))`.
+
+## Which GPU should I rent? What batch size?
+
+`report.what_if(hardware=["A100", "H100", "M3 Max"], batch_size=[1, 8, 32, 64])`
+projects a profiled workload onto other devices from the published-spec tables
+(`nc.hardware_preset_names()`, `nc.get_hardware_preset("H100", "bf16")`) without
+running anything. Each row gives the projected bound, regime, intensity vs the
+device's ridge, the memory footprint (and whether it fits) and samples/s; below
+the table is the batch size where the workload turns compute-bound on each
+device. It rescales the traced operations to each batch (weights held fixed,
+batch must be the leading dimension); for an exact answer pass a function
+instead: `nc.what_if(lambda b: adapter.operations(model, (torch.randn(b, 1024),)),
+hardware=[...], batch_size=[...])`. From the shell:
+`neural-cost what-if bench.py:build|report.json|<hf-id>|--arch ... --hardware
+A100,H100 --batch-size 1,8,32` (a `build(batch_size=...)` is re-traced per
+batch). These are lower bounds, not runtime predictions: say so, quote the
+coverage, and scale by the efficiency the measured run reached.
 
 ## Performance budgets in pytest
 

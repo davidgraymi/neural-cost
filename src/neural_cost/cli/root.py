@@ -17,6 +17,7 @@ from neural_cost.cli.llm_cmd import register_llm_parser
 from neural_cost.cli.pipeline_cmd import register_pipeline_parser
 from neural_cost.cli.profile_cmd import register_profile_parser
 from neural_cost.cli.skill_cmd import register_skill_parser
+from neural_cost.cli.whatif_cmd import register_whatif_parser
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -44,6 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_benchmark_parser(subparsers)
     register_compare_parser(subparsers)
     register_diff_parser(subparsers)
+    register_whatif_parser(subparsers)
     register_audit_parser(subparsers)
     register_llm_parser(subparsers)
     register_distributed_parser(subparsers)
