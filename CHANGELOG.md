@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The file is maintained 
 [release-please](https://github.com/googleapis/release-please) from
 [Conventional Commits](https://www.conventionalcommits.org/); do not edit it by hand.
 
+## [0.24.0](https://github.com/davidgraymi/neural-cost/compare/v0.23.0...v0.24.0) (2026-12-09)
+
+
+### Features
+
+* add neural-cost doctor to catch setup problems ([#202](https://github.com/davidgraymi/neural-cost/issues/202)) ([600ae54](https://github.com/davidgraymi/neural-cost/commit/600ae54871178e33b90df4a22387a5eaa2c0b5d6))
+* export reports to Perfetto, TensorBoard, Weights & Biases and MLflow ([#201](https://github.com/davidgraymi/neural-cost/issues/201)) ([1862dce](https://github.com/davidgraymi/neural-cost/commit/1862dce5151defa407171e11960e4c5ddc42e937))
+* make every warning and error name its fix ([#203](https://github.com/davidgraymi/neural-cost/issues/203)) ([062378c](https://github.com/davidgraymi/neural-cost/commit/062378cb879cb108fc9484d18892d9e991c09c87))
+* project the roofline bound across hardware and batch sizes with what_if ([#206](https://github.com/davidgraymi/neural-cost/issues/206)) ([e3e1dec](https://github.com/davidgraymi/neural-cost/commit/e3e1dece0289e269e82a9ea6b78ff50991db658a))
+* pytest plugin for performance budgets ([#207](https://github.com/davidgraymi/neural-cost/issues/207)) ([8086d86](https://github.com/davidgraymi/neural-cost/commit/8086d8655a52562fcc3961f6fe827b8b17084d5e))
+
 ## [0.23.0](https://github.com/davidgraymi/neural-cost/compare/v0.22.2...v0.23.0) (2026-12-07)
 
 
